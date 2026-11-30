@@ -18,6 +18,8 @@ analysis/*/
 *.npz
 # Lab dataset (~40 GB), local only
 data_awyi/
+# Laptop-task view of the lab data (symlinks, sampled frames, MANIFEST.md), local only
+laptop_data/
 
 # Python
 __pycache__/

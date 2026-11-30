@@ -1,8 +1,21 @@
 # Twin progress log
 
-Last updated: 28 Nov 2026. Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
+Last updated: 30 Nov 2026 (data onboarding). Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
 
 ## Done
+
+**Data onboarding: the AWYI lab data (not a WP). Done (30 Nov).** The lab data arrived in `data_awyi/` (40 GB, local, gitignored). Nothing in it was modified. Full facts, evidence and the data-to-plan map: `docs/thesis/data_inventory.md`. No WP was implemented.
+
+| Item | Where | Result |
+|---|---|---|
+| Inventory | `data_inventory.md` §1 | The laptop dataset (40 episodes, 11,939 frames, 3 AV1 cameras at 30 Hz) with two backups: the joint version, and the EEF before the rotation-vector unwrap. 1,859 decoded PNGs of episodes 0-4 (`d405_0`). The lab's TCP note, the robot control code, the duck / Push-T / cups datasets. **None of the six production files** of `configs/close.yaml` (no sha256 match anywhere under `/data/moro`); **no camera calibration** |
+| `laptop_data/` | gitignored; `laptop_data/MANIFEST.md` | Relative symlinks to the dataset and the lab notes; empty `stats/`, `checkpoints/`, `calibration/` (MISSING); 1,470 first-frame PNGs (frame 0 of every episode × 3 cameras, four tasks, 625.9 MiB) and 4 previews. 634 MB on `/data`; home quota unchanged (446 MB) |
+| `scripts/inspect_laptop_data.py` | new, read-only, CPU | Prints every fact of the inventory in about 10 s. `--frames` extracts by decode index with system ffmpeg 4.4.2 / libdav1d (no new package). The final, ruff-clean version ran in both modes (exit 0, same numbers as the first runs) |
+| O1 | resolved | The delivered file holds EEF `[x, y, z, rotvec, gripper]` in m and rad; the joints are in the backup. UR5 FK of the joint actions = the EEF actions to 3e-5 mm; joint states vs EEF states 1.5 mm / 0.6°; UR5e 62 mm |
+| Other facts | `data_inventory.md` §2 | gripper = k/255, closed in every episode; lag commanded → measured ≈ 5 frames (167 ms); RGB; cameras aligned on one 30 Hz grid; frame extraction checked exact (pts and pixels, MSE 0 against the lab's PNGs); split 32/8 from `tasks.py` only; demos covering chunks 1-5: 40/40/40/35/9; 8 episodes with the state rotvec on the other branch; 120 home-target rows with a 4° artefact; the laptop is a Lenovo ThinkPad; the gripper model is unclear |
+| Plan documents | `data_free_roadmap.md` §7a (new), `open_items_and_deviations.md` | Phase 6 re-ordered with NEW WP 6.1 (data checker + V14 on real data) and WP 6.2 (controller model on real demos); O1 resolved; O2, O20, O22, V3-V5, V14, V23, G2 updated; new O23-O29, V24-V28; a data table in §2; four rows in §3 |
+
+Not run: the test suite. No code under `src/` or `tests/` changed; the docs checks are below (see "Exact next step").
 
 **WP 2.2: probe generator and null action (Step 6.2, Proposition 7, Assumption M6). Done (28 Nov).** Not committed: staged for your commit.
 
@@ -295,13 +308,28 @@ Acceptance (1 mm / 0.1 deg): met by a wide margin; the solver tolerance is 1e-6.
 - **WP 2.2: the null action's gripper is read as Ctrl-World reads the state** (the repo's `state_to_ctrl_world_eef_state`, float32), so its converted states are bitwise constant. `rotation_mode="absolute"` is rejected.
 - **WP 2.2: `probe_feasible` takes `eef_state0`** (the conversion needs it) and raises `NotImplementedError` when a scene is passed, until WP 2.3 adds the table-collision check.
 - **WP 2.2: O8's default rule is implemented** (`candidate_s_w`): the effect probe's s_W, else the max. To confirm.
+- **Data onboarding (30 Nov), yours:** stats and checkpoints are requested separately; V3 and O20 stay blocked on the production files. The dataset's `meta/stats.json` is **not** a substitute; its q01/q99 are recorded for comparison only. Symlink the whole dataset folder. Extract frame 0 of every episode per camera for the four tasks. Use the system ffmpeg via subprocess, frame-accurate by decode index.
+- **Data onboarding, mine (review):**
+  - O1 was settled from the values (FK check), not from names; the name hint (`*_joint_3cam` vs Ctrl-World's `*_eef_state_3cam`) is recorded as a hint.
+  - The script uses only numpy, pyarrow, the twin's own FK and rotation helpers, and ffmpeg for all image I/O (Pillow is installed but not declared, so it is not used).
+  - Relative symlinks, so the repo can move.
+  - The first frames take 626 MiB, more than the "few MB" estimated in Stage 1, because all 1,470 frames are full-size PNGs.
 
 ## In progress
 
-Nothing half-done. Phase 1 (WP 1.1 to WP 1.5), WP D.1, D.2 and WP 2.2 are closed; the WP 1.1 Windows checks are listed under open problems. WP 2.2 is staged, not committed (your commit). The first CI run after the push of D.1 and D.2 was not visible from here (`gh` is not installed): check it in the Actions tab (O15, V18, V19).
+Nothing half-done. Phase 1 (WP 1.1 to WP 1.5), WP D.1, D.2 and WP 2.2 are closed (WP 2.2 committed as `ebdfe82`); the WP 1.1 Windows checks are listed under open problems. The data onboarding of 30 Nov is one commit, not pushed. The first CI run after the push of D.1 and D.2 was not visible from here (`gh` is not installed): check it in the Actions tab (O15, V18, V19).
 
 ## Open problems
 
+- **Data onboarding (30 Nov), open problems** (details in `open_items_and_deviations.md`):
+  - **The six production files are missing** (O24; paths and what each blocks: `data_inventory.md` §4.1). Blocked: WP 4.1, V3, O20, O22, T6 and Step 5 replays, the cluster smoke run.
+  - **No camera calibration** (O28): ask the lab to read the intrinsics from the serials; extrinsics and the wrist `T_EC` may have to come from WP 3.3.
+  - **Decisions for you:** the 20/20 split against the 8 eval scenes (O25); chunk 5 covered by 9 demos (O26); W = B (V4).
+  - **Ask the lab:** the gripper model, Robotiq driver vs OnRobot branding (O27); which data each model saw (O23); the laptop model and dimensions; synchronisation (V28).
+  - **Checks for WP 6.1:** rotvec branches in 8 episodes (V24); the home-target rows (V25); the 1.5 mm / 0.6° EEF-vs-FK offset (V26); the lag of ≈ 5 frames (V27).
+  - **`data_awyi/` is not write-protected** (O29).
+  - **`scripts/verify_no_weights.py` scans the working tree, not git.** It ignores `.gitignore` and already failed locally before this task (symlinks and `datasets`/`logs` folders inside `.venv`). The `laptop_data/` symlinks add four more lines. Nothing of `laptop_data/` or `data_awyi/` is tracked (checked with `git status` / `git ls-files` at the commit). Option: make the guard check `git ls-files` only (your call; not changed here).
+- **Resolved 30 Nov (O1), kept for the record:** the delivered file holds EEF poses; the joints are in `file-000.parquet.bak_joint_to_eef_20260606`; FK check in `data_inventory.md` §2.1. The text below is the reasoning of 17 Nov, before the data.
 - **Which representation is `observation.state` in `close_desktop_lerobot_joint_3cam`? (check, important; the repo cannot settle it, 17 Nov).** Two close-desktop dataset formats exist in the code with the same 7-D layout: EEF `[x, y, z, rotvec(3), gripper]` (`UR5EEFLeRobotDataset`) and joints `[q0..q5, gripper]` (`UR5JointLeRobotDataset`, both in `third_party/cosmos_framework/data/vfm/action/datasets/`). Evidence read:
   - For EEF: the resolved production config has `joint_action_adapter: none`, so `initial_image_state_representation: auto` resolves to `eef` and the first-frame `observation.state` seeds Ctrl-World raw as an EEF pose. The production policy (`ur5_eef_rel10d`, close_desktop) was trained by `UR5EEFLeRobotDataset`, which says the source `observation.state` is an absolute EEF pose and anchors the 10-D actions on it; the Ctrl-World stats are `..._eef_state_3cam`. The Push-T demo-chain script treats `observation.state` as EEF too (a different dataset).
   - For joints: the dataset name; the comment at `world_model_ctrl_world_env.py:2214` ("This dataset's observation.state is raw joint angles"); the older pi05 config reads the same path as joints through FK; production still sets `initial_joint_state_path` to the same path.
@@ -315,9 +343,9 @@ Nothing half-done. Phase 1 (WP 1.1 to WP 1.5), WP D.1, D.2 and WP 2.2 are closed
   - **Lemma 1 after imputation needs the done boundaries shared within a group** (fixed horizon). Whether production dones always are is (check, WP 5.1);
   - a third suffix-advantage function, `compute_grpo_action_suffix_advantages` (`third_party/rlinf_runtime/rlinf/algorithms/advantages.py:139`, success anchoring and dynamic gammas), is not mentioned in the roadmap; which one production uses for the close config matters for WP 5.1 (check).
 - **Pre-existing ruff findings in `src/twin/robot.py`** (two lines over 100 characters, `zip` without `strict=`) and a missing blank line after two module docstrings; present at `f4f669e`, not touched in WP 1.1.
-- **Gripper clip range** = `state_01[-1]`, `state_99[-1]` of Ctrl-World's `data_stat_path` (not in the repo); corrected in WP 2.2, it said the policy's `action_stats_path` (V3; the `AdapterConfig` docstring still says so, O19). Needed for exact parity on the gripper channel.
+- **Gripper clip range** = `state_01[-1]`, `state_99[-1]` of Ctrl-World's `data_stat_path` (not in the repo); corrected in WP 2.2, it said the policy's `action_stats_path` (V3; the `AdapterConfig` docstring still says so, O19). Needed for exact parity on the gripper channel. 30 Nov: the file was not in the lab delivery (F5, O24).
 
-- **Lab requests (critical path), not sent yet.** These are:
+- **Lab requests (critical path), not sent yet.** Updated list: `data_inventory.md` §4 (UR5 and the 0.18 m TCP are now settled by the data). The list of 17 Nov:
   - UR5 vs UR5e, the 0.18 m TCP and the real joint limits (±2π assumed).
   - Camera intrinsics and extrinsics.
   - Laptop dimensions.
@@ -357,7 +385,14 @@ Nothing half-done. Phase 1 (WP 1.1 to WP 1.5), WP D.1, D.2 and WP 2.2 are closed
 
 ## Exact next step
 
-**Commit WP 2.2** (staged; message suggested in the session), push, and look at the CI run (O15, V18, V19), which was not visible from here. D.3 (the editorial pass over the book) is for Claude in chat.
+**After the data onboarding (30 Nov):**
+1. You: review and push the data-onboarding commit. Send the lab the missing files list and questions (`data_inventory.md` §4; O24, O28, O27, O23). Decide O25, O26 and V4. Optionally run `chmod -R a-w data_awyi` (O29).
+2. Next WP (CPU, needs nothing missing): **NEW WP 6.1**, the data checker and the T2 demo check on the real data (roadmap §7a item 2; G2, V14 re-specified, V24-V26). Then **WP 2.3** with `mode="fixed_closed"` (§7a item 4), and **WP 3.4 + NEW WP 6.2** (controller lag ≈ 5 frames, V27).
+3. On arrival of F3-F5: `python scripts/inspect_laptop_data.py` (FOUND + sha256), then V3, V23, O20, O22 (§7a item 11), then WP 4.1.
+
+The text below is the plan of 28 Nov; its "dataset is needed" items are now covered by §7a.
+
+**Commit WP 2.2** (done: `ebdfe82`), push, and look at the CI run (O15, V18, V19), which was not visible from here. D.3 (the editorial pass over the book) is for Claude in chat.
 
 Then, per the roadmap calendar (29 Nov - 3 Dec), **WP 4.1, then WP 4.2**; both are blocked on this machine (28 Nov):
 - **WP 4.1, Ctrl-World save/restore and probe re-run (M4):** needs the close-laptop Ctrl-World checkpoint (`ctrl_world_close_laptop_state_3cam_nojump_finetune_100k/checkpoint-100000.pt`), which is not under `/data/moro`, and a GPU (here an RTX 4070, 12 GB; whether it fits is (check)). `scripts/ctrl_world_restore_check.py` builds the env as the close config does, then:

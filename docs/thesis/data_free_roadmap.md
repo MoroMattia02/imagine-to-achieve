@@ -388,6 +388,60 @@ Offline code in `analysis/twin_audit/`, run on the WP 5.2 dumps. Develop and tes
 6. T6 demo replay in twin and Ctrl-World; phase map; Step 5 calibration (fit $p(\psi)$, thresholds, representation check on real clips).
 7. G1 generality: the initialiser on real first frames of duck, Push-T and cups, with their real `TaskConfig`.
 8. The cluster smoke run with the plugin in `log` mode, then arm A with the dump (WP 5.2) enabled.
+
+## 7a. Phase 6 with the real data (30 Nov)
+
+The lab data arrived on 30 Nov in `data_awyi/` (local, gitignored). The laptop view is `laptop_data/`, and the facts are in `data_inventory.md` (reproduced by `scripts/inspect_laptop_data.py`).
+- **What arrived:** the laptop dataset (40 episodes, EEF and joint versions, 3 cameras), the duck, Push-T and cups datasets.
+- **What did not arrive:** the six production files of `configs/close.yaml` (policy checkpoint and config, policy action statistics, Ctrl-World checkpoint and `stat.json`, reward model), and any camera calibration. Items that need them stay blocked (`data_inventory.md` §4.1, F1-F6).
+
+This section replaces the order of the §7 checklist. Additions the data showed are marked **NEW**; unverified points **(check)**.
+
+**Possible now (CPU, no production files), in this order:**
+
+1. **§7 item 1, done.** `observation.state` and `action` are absolute EEF poses `[x, y, z, rotvec, gripper]` in m and rad. The joint version is in `file-000.parquet.bak_joint_to_eef_20260606`. The UR5 FK with TCP 0.18 m reproduces the EEF actions to 3e-5 mm, and the states to 1.5 mm and 0.6°. **NEW:** which version and which episodes each model was trained on is not in the data (O23); ask with the missing files.
+2. **NEW WP 6.1, data checker and T2 demo check on the real data (≈ 1 day).** This closes G2 and V14, with V14 re-specified:
+   - The recorded actions are 7-D absolute waypoints at 30 Hz, not 10-D deltas. Build the 10-D actions exactly as the policy's dataset does: anchor = state at the window start, targets = action waypoints at t + i/15 s, `backward_framewise`, rot6d (`ur5_eef_lerobot_dataset.py:314-332`, imported, not re-implemented).
+   - Convert them back with `actions_to_eef_targets`. The result must equal the recorded waypoints to float32 precision.
+   - Track them with `ActionsToJoints`, then compare with the commanded joints, and, at the measured lag, with the measured joints (joint backup).
+   - The checker asserts the layout as found: features and names, AV1 30 fps, RGB, aligned `from_timestamp`, gripper = k/255, \|rotvec\| up to 3.3, the home-target rows.
+   - Tests on a synthetic episode written in this layout, plus one real run.
+   - Exclude the 120 home-target rows (frame 0 and the last two frames of each episode: a 4° conversion artefact and a step of up to 94 mm; V25).
+3. **NEW, rotation checks** (part of WP 6.1):
+   - compare recorded rotations only by geodesic angle (\|r\| > π occurs);
+   - the state rotvec of 8 episodes (0, 14, 15, 16, 23, 26, 31, 39; eval: 14, 26, 31) sits on the other branch from all actions. Check how production seeds Ctrl-World from such a first frame (`_match_axis_angle_branch`, `state_to_ctrl_world_eef_state`) **(check)**, and note it for the A_demo state box (O20, V24).
+4. **§7 item 3, partly: WP 2.3 with `mode="fixed_closed"`.** The gripper is closed in every demo: commanded 255/255, measured 228-230/255. Geometry stays placeholder until the lab answers (O27; laptop: a Lenovo ThinkPad with a rear battery at the hinge, model and dimensions (check)).
+5. **NEW WP 6.2, controller model on the real demos** (the real part of WP 3.4, after its synthetic part, ≈ 1 day).
+   - Commanded and measured joints exist at 30 Hz for all 40 demos. A plain shift gives a lag of **≈ 5 frames (167 ms)**.
+   - **NEW:** widen WP 3.4's synthetic recovery range from 0-2 to 0-10 frames.
+   - Fit delay and gains on the fitting half, report on the calibration half.
+   - Compare in joint space or with FK of the measured joints. The recorded EEF state differs from the nominal FK by a constant ≈ 1.5 mm / 0.6° (V26).
+   - **NEW (check):** the policy's anchor is a measured state while its targets are commands, so each chunk's first delta contains the ≈ 10 mm command-to-state gap.
+6. **§7 item 7, partly: G1 inputs.** Frame 0 of every episode and camera is extracted for all four tasks (`laptop_data/other/g1_first_frames/`, 1,470 PNGs). **NEW:**
+   - duck, Push-T and cups store only EEF states, so their `q0` comes from IK;
+   - cups episodes 50-99 carry a +185 mm tool-Z TCP offset (lab note): use a `_tcp_offset_corrected` variant for any state-based step (check which one the cups models used; the configs point at the raw `nest_four_cups`).
+7. **NEW, Step 5 data decisions before any calibration** (no code):
+   - the 20/20 split against the 8 eval scenes (O25);
+   - only 9 demos reach rollout chunk 5, and 35 reach chunk 4 (O26);
+   - store the split ids (V15).
+
+**Blocked; unblocks when:**
+
+8. **§7 item 4, WP 3.3 on real masks.** Possible inputs now exist: the joint angles of every frame. Still needs SAM 3 (O12), UR5 meshes, and intrinsics (O28). **NEW:**
+   - the wrist camera `d435` needs a hand-eye transform `T_EC`, not a world pose (`cameras.py:55`), and its image is rotated by 90° (check its axes);
+   - nominal RealSense intrinsics are a fallback only if the lab cannot read them from the serials (O28).
+9. **§7 item 5, T5 on the 40 first frames.** Frames and `q0` (joint backup) are ready; needs SAM 3 and cameras (items 8, O28).
+10. **§7 item 6, T6 replay, phase map, Step 5 calibration.** Needs the Ctrl-World checkpoint (F4) and V-JEPA (O11).
+11. **NEW: on arrival of F3 and F5,** run `scripts/inspect_laptop_data.py` (it reports FOUND and the sha256 check), then settle:
+    - V3, the gripper clip value: does a commanded 1.0 get clipped to about 0.902? (check);
+    - V23;
+    - the O20 boxes;
+    - the O22 rule for ε.
+12. **WP 4.1** (Ctrl-World save/restore, M4, ρ for V12): needs F4 and F5.
+13. **§7 item 8, the cluster smoke run and arm A:** needs F1-F6.
+
+**NEW, housekeeping:** some duck first frames show a lab member; keep extracted frames local (`laptop_data/` is gitignored).
+
 ## 7b. Phase 7: robot preparation for E4 (January)
  
 Not urgent now. The proposal requires everything to be dry-run before robot access, in the 14-24 Jan block.
