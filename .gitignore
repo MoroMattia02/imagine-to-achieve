@@ -16,6 +16,8 @@ analysis/*/
 *.bin
 *.npy
 *.npz
+# Lab dataset (~40 GB), local only
+data_awyi/
 
 # Python
 __pycache__/
