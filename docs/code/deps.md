@@ -21,6 +21,7 @@ flowchart TD
         twin_conformal["conformal.py<br/>uses numpy"]
         twin_ik["ik.py<br/>uses numpy"]
         twin_init_fit["init_fit.py<br/>uses numpy"]
+        twin_probes["probes.py<br/>uses numpy"]
         twin_render["render.py<br/>uses numpy"]
         twin_repo_import["repo_import.py"]
         twin_robot["robot.py<br/>uses numpy"]
@@ -47,6 +48,9 @@ flowchart TD
     twin_ik --> twin_robot
     twin_ik --> twin_transforms
     twin_init_fit --> twin_scene
+    twin_probes -.->|lazy| ext_torch
+    twin_probes --> twin_actions
+    twin_probes --> twin_repo_import
     twin_render -.->|lazy| ext_mujoco
     twin_repo_import -.->|by path, lazy| ext_third_party_rlinf_runtime_rlinf_envs_world_model_eef_pose_adapter_py
     twin_robot -.->|lazy| ext_mujoco
@@ -68,6 +72,9 @@ flowchart TD
 | `twin.ik` | `twin.robot` | `JOINT_LIMITS`, `TCP_OFFSET`, `UR5_DH`, `dh_transform`, `fk` | at import |
 | `twin.ik` | `twin.transforms` | `geodesic_angle`, `invert_T`, `make_T`, `so3_log` | at import |
 | `twin.init_fit` | `twin.scene` | `SceneState` | at import |
+| `twin.probes` | `torch` | the module | lazy, in `_translation_frames`, `null_action` |
+| `twin.probes` | `twin.actions` | `ACTION_DIM`, `ActionsToJoints`, `AdapterConfig`, `JointChunk`, `PRODUCTION_ADAPTER`, `check_actions`, `identity_actions` | at import |
+| `twin.probes` | `twin.repo_import` | `load_eef_pose_adapter` | at import |
 | `twin.render` | `mujoco` | the module | lazy, in `TwinRenderer.__init__` |
 | `twin.repo_import` | `third_party/rlinf_runtime/rlinf/envs/world_model/eef_pose_adapter.py` | the whole file, with `importlib` | lazy, in `load_eef_pose_adapter` |
 | `twin.robot` | `mujoco` | the module | lazy, in `load_ur5_model` |
@@ -89,12 +96,16 @@ flowchart TD
   (through `repo_import.py`), and it hands its result to `ik.py`.
 - **`session.py` is the top:** it combines the kinematics (`actions.py`) and the physics
   (`scene.py`) for one environment.
+- **`probes.py` sits on the kinematics, not on the scene.** It imports `actions.py` (feasibility
+  through `ActionsToJoints`) and `repo_import.py` (the repo's rotation functions, torch lazily).
+  The table-collision part of its feasible set waits for `scene.py` (WP 2.3).
 - **The referee maths of Phase 1 stands apart.** `compare.py` imports only the camera names from
   `cameras.py`; `verdict.py` and `conformal.py` import nothing from the package. They are pure
   functions on arrays: they run without the scene, MuJoCo or torch, and nothing calls them yet
   (the plugin will, WP 5.1).
 - **Heavy libraries are imported lazily.** `torch` is imported inside `actions_to_eef_targets`
-  and `_repo_rot6d_to_matrix` (and needed by the repo file); `mujoco` inside `load_ur5_model` and
+  and `_repo_rot6d_to_matrix`, and inside `probes._translation_frames` and `probes.null_action`
+  (and needed by the repo file); `mujoco` inside `load_ur5_model` and
   `TwinRenderer.__init__`. So `import twin.ik` works on a machine without torch or MuJoCo, and the
   numpy-only tests run anywhere. `trust.py` and `advantages.py` are torch code and import it at the
   top.
@@ -131,7 +142,7 @@ scene imports.
 ```mermaid
 flowchart TD
     pl["twin_plugin/<br/>WP 5.1-5.2: hooks, arms, dump"]:::planned
-    pr["probes.py<br/>WP 2.2"]:::planned
+    pr["probes.py<br/>WP 2.2: probes, null action"]
     ft["features.py<br/>WP 4.2, V-JEPA 2"]:::planned
     se["session.py<br/>with Θ (T7)"]
     fit["init_fit.py<br/>WP 3.2"]
@@ -150,8 +161,8 @@ flowchart TD
     pl -.-> ft
     pl -.-> fit
     pl -.-> pure
-    pr -.-> kin
-    pr -.-> sc
+    pr --> kin
+    pr -.->|table collision, WP 2.3| sc
     se --> kin
     se --> sc
     se -.-> rd
@@ -166,7 +177,7 @@ flowchart TD
 | `compare.py` | 1.3 | Step 4: change features, D̃, grounded score S and spread κ (on feature arrays) | implemented |
 | `verdict.py` | 1.4 | Steps 6.3-6.4: twin decision, Ctrl-World significance, verdict table, p_{i,0} | implemented |
 | `conformal.py` | 1.5 | Step 7: conformal threshold, divergence chunk, g_{i,k}; Step 5 calibration rules | implemented |
-| `probes.py` | 2.2 | Step 6.2: probe generator and null action, feasibility through `ActionsToJoints` | planned |
+| `probes.py` | 2.2 | Step 6.2: probe generator and null action, feasibility through `ActionsToJoints`, the demo-range box | implemented (table collision: WP 2.3) |
 | `scene.py` (filled) | 2.3 | Steps 1, 3: laptop physics (T3) | skeleton |
 | `cameras.py`, `render.py` (masks) | 3.1 | Steps 1, 3: MJCF cameras, segmentation masks (T4) | skeleton |
 | `task_config.py`, `init_fit.py` | 3.2 | Step 2: per-task configuration, render-and-compare fit (T5) | planned, skeleton |

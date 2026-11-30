@@ -21,6 +21,7 @@ imagine-to-achieve/
 │   │   ├── compare.py           ●    change features, D-tilde, S and kappa (WP 1.3)
 │   │   ├── verdict.py           ●    chunk-0 verdicts and the probe weight (WP 1.4)
 │   │   ├── conformal.py         ●    conformal threshold, divergence chunk, g, calibration (WP 1.5)
+│   │   ├── probes.py            ●    chunk-0 probes, null action, admissibility (WP 2.2)
 │   │   └── assets/ur5.xml            generated MJCF, committed
 │   └── rlinf_modified/algorithms/
 │       ├── trust.py             ●    trust-weighted rewards and advantages (WP 1.2)
@@ -33,7 +34,7 @@ imagine-to-achieve/
 │   └── make_book_figures.py          regenerates four figures of the book (fpo_from_zero)
 ├── tests/
 │   ├── conftest.py                   sets MUJOCO_GL=egl on Linux
-│   ├── test_twin_*.py                11 files, 188 tests
+│   ├── test_twin_*.py                12 files, 242 tests
 │   ├── test_trust_weighting.py       37 tests
 │   ├── test_docs.py                  drift tests for these pages and the book skeleton
 │   └── fixtures/twin_fk_reference_ur5.json

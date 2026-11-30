@@ -1,8 +1,32 @@
 # Twin progress log
 
-Last updated: 27 Nov 2026. Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
+Last updated: 28 Nov 2026. Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
 
 ## Done
+
+**WP 2.2: probe generator and null action (Step 6.2, Proposition 7, Assumption M6). Done (28 Nov).** Not committed: staged for your commit.
+
+| Item | Where | Result |
+|---|---|---|
+| Probes ã: `smooth_basis` (b_j(s) = (1 − cos jπs)/2 at t = 1..32, peak 1), `axis_directions` (18 signed axis directions, the default candidates), `probe_displacement` (δ = ε B C / max_t ‖(B C)_t‖ in W), `make_probe` (dp̃_i = dp_i + M_i⁻¹(δ_{i+1} − δ_i)/(g s), with the rotation path built from the repo's own functions) | `src/twin/probes.py` (numpy; torch lazily, through `repo_import`) | Round trip through the repo function in float64: **8.4e-16 m** at most (40 cases), rotation and gripper bit-identical, for five adapter settings (production; `world`; `initial_body`; gain 0.15 with sign −1; rotation gain 0.5). Production float32 path at 15 and 30 Hz: **4.6e-7 m** at most, 2.1e-7 median (acceptance 1e-6). Largest displacement = ε to 1e-12 (relative). ε = 0 returns a bit for bit; the change is linear in ε. `make_probe` takes 2 ms |
+| Null action: zero deltas, identity rot6d, the current gripper as Ctrl-World reads it | `null_action` | All 32 converted states are bitwise equal: position and gripper the start's, rotation the repo's own float32 round trip of the start rotation (`rot6d(identity)` decodes to I exactly). An 8-D state gives mean(\|g6\|, \|g7\|). Joints still within 1e-4 |
+| Admissibility: `probe_feasible` (IK flags → reasons), `in_demo_range` (the policy's action box and/or Ctrl-World's state box, closed) | | A ramp of +0.6 m radially (TCP 0.64 → 1.24 m from the shoulder) gives `unreachable`; 1 cm is feasible. Each IK flag gives its own reason. Proposition 7, demo box 2 mm wider than the action's own range (position channels), 30 directions: admissible 0/30 at 32 and 16 cm, 3/30 at 8, 13/30 at 4, 24/30 at 2, **30/30 at 1, 0.5 and 0.25 cm** (IK alone: 22/30 at 32 cm, 30/30 from 16 cm down) |
+| Step 6.2 in one call: `propose_probes` → `ProbePlan` (`Probe`, `NoProbeReason`); `select_directions` (Definition 1); `candidate_s_w` (O8) | | Reason codes for an invalid, an infeasible, an out-of-range and a boundary action; the twin's effect function runs on admissible probes only; one admissible probe is returned alone. 0.6 s per candidate with 18 directions (V21) |
+| Docs | `docs/code/` (`files.md`, `flows.md` with a new call tree, `types.md`, `layout.md`, `testing.md`, `deps.md`, `reference/twin.probes.md`), `mkdocs.yml`; `open_items_and_deviations.md` | `make_code_deps.py` rerun; docs **24 passed**; `mkdocs build --strict`: no warning, the API page shows the new docstrings. The book is unchanged (no decision is approved yet) |
+| Tests | `tests/test_twin_probes.py` (54 with parametrisation) | Written first against a stub with the final signatures: **47 failed** (NotImplementedError; the 7 added later are the flag mapping and the rotation-gain case). Now **54 passed** in 8 s; twin subset **242 passed** (28 Nov); `ruff check` and `ruff format --check` clean on both new files |
+
+Read in the code for the roadmap's three "check" items:
+- **Translation frame:** `body`, with `rotation_mode: body` and both gains 1.0 (`ctrl_world_close_laptop_grpo_cosmos_native_unipc_large.yaml`, lines 155-157 and 407-409).
+- **Raw or normalised:** `chunk_step` receives raw actions. The policy clamps its sample to [-1, 1] in normalised space and de-normalises with q01/q99 (`action_normalization: qnorm`, `cosmos_backend.py:4449-4456`), so every raw channel lies in [q01, q99]. The env normalises only the converted EEF states, for Ctrl-World (`_normalize_action`, line 1291: `state_01`/`state_99`, clipped to [-1, 1]).
+- **Units:** `pos_delta = R_iᵀ(p_{i+1} − p_i)` (`pose_abs_to_rel`, `backward_framewise`: ΔT = T_i⁻¹ T_{i+1}), in the units of the recorded xyz: metres if the dataset matches the repo FK (check with the data).
+- **Finding:** the gripper clip uses `state_01[-1]`, `state_99[-1]` of Ctrl-World's `data_stat_path`, not the policy's `action_stats_path` (V3 corrected; the `AdapterConfig` docstring is O19).
+
+Sensitivity check (each break reverted; 22 breaks, all caught after one test was added):
+- probe construction: M_i taken after the step (R_{i+1}), M_i instead of M_i⁻¹, gain and sign ignored, the rotation-gain step dropped, `world` or `initial_body` treated as `body`, the displacement not normalised to ε, the basis sampled at t = 0..H−1, the unit check removed;
+- null action: gripper 0, gripper from channel 6 only (8-D states);
+- admissibility: the joint-speed flag ignored, the reach flag ignored, an open demo box, the state box ignored. The joint-speed break was first **missed**: no real probe trips only the speed limit. A test with a stand-in `ActionsToJoints` now maps each IK flag to its reason;
+- selection and plan: an effect score that ignores the sign, c_none equal to c_effect, the twin run on rejected probes, a's own demo range not checked, an infeasible a reported as out of range, a single probe labelled `none`;
+- O8: always the max.
 
 **WP D.2 (`wp_docs_system.md`): the notes ported into the book. Done (27 Nov).** Decisions taken before starting (you, 27 Nov): TinyTeX for a local compile; `twin_code_map.tex` stays out of the book; O17 option (a); chapter 03 holds the proposal's Sections 1-14, its Notation is Appendix A, its references close the book.
 
@@ -262,9 +286,19 @@ Acceptance (1 mm / 0.1 deg): met by a wide margin; the solver tolerance is 1e-6.
 - **WP D.1: source docstrings were not edited.** The two rendering defects found (O16) are listed with their one-line fixes.
 - **WP D.1: the chapter skeletons carry their sources' section headings**, so that the PDF shows the structure and D.2 sees where each body goes. The macro clashes D.2 must resolve are listed in `open_items_and_deviations.md` (§2, WP D.1).
 
+- **WP 2.2: ε is exactly the largest displacement, for every unit c.** The displacement is defined on the 15 Hz EEF path in frame W (t = 1..H; t = 0 is the current state) and normalised per direction, δ = ε B C / max_t ‖(B C)_t‖. A linear ε B c has a peak that depends on c, so it would not meet the proposal's "ε is the largest displacement" or acceptance 2. In metres, not centimetres.
+- **WP 2.2: the patterns are b_j(s) = (1 − cos jπs)/2**, j = 1..3: zero displacement and zero velocity at t = 0, so the first step changes little; j = 1 ends displaced (the last frames enter the score), j = 2 returns to zero. c is laid out as C = c.reshape(n_basis, 3), row j the W-vector of pattern j.
+- **WP 2.2: the rotation path comes from the repo's own functions, step by step**, in float64 (`_axis_angle_to_matrix`, `_rot6d_to_matrix`, the rotation-gain step), and the position change uses `solve`, not a transpose: `_rot6d_to_matrix` works in float32, so its output is orthonormal only to about 1e-7. The float64 round trip is then exact to 1e-15.
+- **WP 2.2: admissibility is tested at the probe scale (O21, confirm).** a must be admissible itself; each candidate probe that leaves A_feas ∩ A_demo is dropped and logged; no probe only when none is left.
+- **WP 2.2: the twin's two directions follow Definition 1.** Effect: the largest sign-consistent min_ϑ |τ_S| (0 if the samples disagree in sign). None: the smallest max_ϑ |τ_S|, among the other candidates. The twin's effect function is called on admissible probes only. J = 2, as in the proposal's budget.
+- **WP 2.2: A_demo can be the policy's action box, Ctrl-World's state box, or both (O20).** `in_demo_range` checks what `stats` holds; the state box is checked on the converted 30 Hz states.
+- **WP 2.2: the null action's gripper is read as Ctrl-World reads the state** (the repo's `state_to_ctrl_world_eef_state`, float32), so its converted states are bitwise constant. `rotation_mode="absolute"` is rejected.
+- **WP 2.2: `probe_feasible` takes `eef_state0`** (the conversion needs it) and raises `NotImplementedError` when a scene is passed, until WP 2.3 adds the table-collision check.
+- **WP 2.2: O8's default rule is implemented** (`candidate_s_w`): the effect probe's s_W, else the max. To confirm.
+
 ## In progress
 
-Nothing half-done. Phase 1 (WP 1.1 to WP 1.5) and WP D.1 are closed; the WP 1.1 Windows checks are listed under open problems. D.1's first CI run (book PDF, deployment) waits for your push and the GitHub setup (O15).
+Nothing half-done. Phase 1 (WP 1.1 to WP 1.5), WP D.1, D.2 and WP 2.2 are closed; the WP 1.1 Windows checks are listed under open problems. WP 2.2 is staged, not committed (your commit). The first CI run after the push of D.1 and D.2 was not visible from here (`gh` is not installed): check it in the Actions tab (O15, V18, V19).
 
 ## Open problems
 
@@ -281,7 +315,7 @@ Nothing half-done. Phase 1 (WP 1.1 to WP 1.5) and WP D.1 are closed; the WP 1.1 
   - **Lemma 1 after imputation needs the done boundaries shared within a group** (fixed horizon). Whether production dones always are is (check, WP 5.1);
   - a third suffix-advantage function, `compute_grpo_action_suffix_advantages` (`third_party/rlinf_runtime/rlinf/algorithms/advantages.py:139`, success anchoring and dynamic gammas), is not mentioned in the roadmap; which one production uses for the close config matters for WP 5.1 (check).
 - **Pre-existing ruff findings in `src/twin/robot.py`** (two lines over 100 characters, `zip` without `strict=`) and a missing blank line after two module docstrings; present at `f4f669e`, not touched in WP 1.1.
-- **Gripper clip range** = q01/q99 of the policy action statistics (`action_stats_path`, not in the repo). Needed for exact parity on the gripper channel.
+- **Gripper clip range** = `state_01[-1]`, `state_99[-1]` of Ctrl-World's `data_stat_path` (not in the repo); corrected in WP 2.2, it said the policy's `action_stats_path` (V3; the `AdapterConfig` docstring still says so, O19). Needed for exact parity on the gripper channel.
 
 - **Lab requests (critical path), not sent yet.** These are:
   - UR5 vs UR5e, the 0.18 m TCP and the real joint limits (±2π assumed).
@@ -297,7 +331,9 @@ Nothing half-done. Phase 1 (WP 1.1 to WP 1.5) and WP D.1 are closed; the WP 1.1 
 
 - **Proposal wording, P4 (b) proof:** it writes ||phi_t|| = 1, but after averaging over cameras ||phi_t|| <= 1. The bound D-tilde <= 4 is unaffected; change "= 2" to "<= 2" in the thesis.
 
-- **s_W of a candidate with several probes (open until WP 2.2, decided 26 Nov).** Default to evaluate in WP 2.2: the s_W of the direction where the twin predicts the largest effect. If the directions are not labelled, fall back to the max over probes.
+- **s_W of a candidate with several probes (O8, implemented in WP 2.2, confirm).** `candidate_s_w`: the s_W of the probe in the twin's large-effect direction; the max over probes when no probe has that role.
+- **WP 2.2, three decisions for you:** which statistics define A_demo (O20; proposal: both boxes); whether the boundary rule at the probe scale is right (O21); how ε is set (O22; no value or rule in the proposal).
+- **WP 2.2, to check later:** the cost of `propose_probes`, 0.6 s per candidate (V21, WP 5.1); the float32 margin of the round trip once T_WB is known (V22); a current gripper outside the clip range makes an exact null action impossible (V23).
 - **Which runs enter σ_W, eq. (15) (check, WP 2.2 / 4.1).** The proposal pools "over the n probed candidates of the group, each repeated with R seeds". It is not said whether the probes' runs are pooled as well as the policy action's. `pooled_sigma` takes whatever rows it is given.
 - **s_W is not a t-statistic.** σ_W is the per-seed std of Q, while the std of τ̂ is sqrt(Var(d)/R). Simulated false-significance rate under a zero effect (Gaussian, n = 8 candidates, σ_W estimated, s0 = 2; 20,000 runs per setting, 26 Nov):
 
@@ -321,16 +357,17 @@ Nothing half-done. Phase 1 (WP 1.1 to WP 1.5) and WP D.1 are closed; the WP 1.1 
 
 ## Exact next step
 
-**Push `twin` and look at the first CI run** (O15, V18): the book is built there with another TeX Live image. Then **D.3** (`wp_docs_system.md`, Claude in chat): the editorial pass over the book, including chapter 00.
+**Commit WP 2.2** (staged; message suggested in the session), push, and look at the CI run (O15, V18, V19), which was not visible from here. D.3 (the editorial pass over the book) is for Claude in chat.
 
-Then, per the roadmap calendar (29 Nov - 3 Dec): **WP 4.1, then WP 4.2, then WP 2.2.**
-- **WP 4.1, Ctrl-World save/restore and probe re-run (M4):** `scripts/ctrl_world_restore_check.py` builds the env as the close config does, then:
+Then, per the roadmap calendar (29 Nov - 3 Dec), **WP 4.1, then WP 4.2**; both are blocked on this machine (28 Nov):
+- **WP 4.1, Ctrl-World save/restore and probe re-run (M4):** needs the close-laptop Ctrl-World checkpoint (`ctrl_world_close_laptop_state_3cam_nojump_finetune_100k/checkpoint-100000.pt`), which is not under `/data/moro`, and a GPU (here an RTX 4070, 12 GB; whether it fits is (check)). `scripts/ctrl_world_restore_check.py` builds the env as the close config does, then:
   - runs `chunk_step(a)`, `get_state()`, `chunk_step(x)` → V1, then `load_state()`, `chunk_step(x)` → V2, and asserts V1 == V2 bitwise;
   - checks that a different `_common_noise_call_index` changes the output;
-  - adds `probe_rollout(env, actions, seed_index)` on the frames-only path.
+  - adds `probe_rollout(env, actions, seed_index)` on the frames-only path, fed with `propose_probes`' probes and `null_action`.
 
-  It needs the Ctrl-World checkpoint and a GPU, everything under `/data/moro`. First check whether the checkpoint is on this machine and fits in GPU memory. The line numbers the roadmap quotes are (check). The seed correlation ρ for V12 can be measured here.
-- **WP 4.2, V-JEPA 2 encoder:** `src/twin/features.py` (`VJEPAEncoder`) feeding WP 1.3, and a first representation check on twin renders. It needs a new dependency and weights: **ask first**.
-- **WP 2.2, probe generator and null action (CPU):** `src/twin/probes.py` with tests first in `tests/test_twin_probes.py`. Decide the s_W rule for J probes there (O8).
+  The seed correlation ρ for V12 can be measured there.
+- **WP 4.2, V-JEPA 2 encoder:** needs your OK for the dependency and the weights (O11).
 
-Still pending once the dataset is available: the **T2 demo check** (convert the recorded actions of the 8 held-out episodes with `actions_to_eef_targets`, run `ActionsToJoints`, compare with the recorded `observation.state` of the following frames, report the error distribution). Settle the `observation.state` question first.
+If both are still blocked: **WP 2.3, the laptop scene with placeholder geometry (T3, CPU, no data).** It gives the twin's τ_S that `propose_probes` needs (`twin_probe_effect`) and the table-collision part of A_feas (`probe_feasible(..., scene=...)`). After it, gap G1 (the end-to-end test) has every piece.
+
+Still pending once the dataset is available: the **T2 demo check** (convert the recorded actions of the 8 held-out episodes with `actions_to_eef_targets`, run `ActionsToJoints`, compare with the recorded `observation.state` of the following frames, report the error distribution). Settle the `observation.state` question first. With the statistics: the A_demo boxes (O20) and ε (O22).

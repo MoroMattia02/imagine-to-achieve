@@ -20,6 +20,9 @@ the API pages.
 | `Label` | `twin.verdict` | enum: `CONSISTENT`, `WRONG_REACTION`, `IGNORES_ACTION`, `INVENTS_EFFECT`, `NO_VERDICT` (Step 6.4) |
 | `TwinDecision` | `twin.verdict` | `Literal["effect+", "effect-", "none", "undecided"]` (Definition 1) |
 | `Calibration` | `twin.conformal` | `m` (N,) from the fitting half, `q_alpha`, `T_calib` in the order of the calibration ids |
+| `Probe` | `twin.probes` | `c` (3 n_basis,) unit direction, `actions` (H, 10) the probe ã, `role` (`"effect"` or `"none"`), `twin_effect` (K,) τ_S |
+| `ProbePlan` | `twin.probes` | `probes` (0, 1 or 2 `Probe`s), `reason` (`NoProbeReason` or None), `rejected` ((candidate index, reasons), ...), `n_candidates`, `demo_range_checked`; property `probed` |
+| `NoProbeReason` | `twin.probes` | enum: `ACTION_INVALID`, `ACTION_INFEASIBLE`, `ACTION_OUTSIDE_DEMO_RANGE`, `NO_ADMISSIBLE_PROBE` (logged, Step 6.2) |
 | `TrustStats` | `rlinf_modified.algorithms.trust` | `weight_below_one_share`, `weight_mean`, `std_ratio` [T, groups], `adv_abs_max` |
 
 ## Configuration records

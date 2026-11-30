@@ -94,6 +94,7 @@ nav:
       - twin.conformal: reference/twin.conformal.md
       - twin.ik: reference/twin.ik.md
       - twin.init_fit: reference/twin.init_fit.md
+      - twin.probes: reference/twin.probes.md
       - twin.render: reference/twin.render.md
       - twin.repo_import: reference/twin.repo_import.md
       - twin.robot: reference/twin.robot.md

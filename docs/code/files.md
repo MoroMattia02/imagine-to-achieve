@@ -144,7 +144,8 @@ the next chunk).
 ## Referee maths (Phase 1)
 
 Pure functions on arrays: they import nothing from the scene and run no model. Their inputs are
-scores and features that later WPs produce (WP 2.2, 4.2); nothing calls them yet (WP 5.1).
+scores and features that later WPs produce (the twin's τ_S with WP 2.3, Ctrl-World's re-runs
+with WP 4.1, the features with WP 4.2); nothing calls them yet (WP 5.1).
 
 ### `twin.compare`
 
@@ -206,6 +207,37 @@ numpy, `math` and `fractions`. Chunks are 0-based; `k* = None` stands for k* = �
 | `calibrate(scores, abstain, fit_ids, calib_ids, alpha)` → `Calibration` | m from the fitting ids, q_α from the calibration ids |
 | `appearance_floor(delta_q_s_appearance)` | η0 = 95th percentile of \|ΔQ_S\| and η = 2 η0 (Step 5.3) |
 | `RefereeDefaults`, `DEFAULTS` | frozen constants s0 = 2, α = 0.1 |
+
+## Chunk-0 probes (Phase 2)
+
+### `twin.probes`
+
+`src/twin/probes.py` · implemented (WP 2.2) · [API](reference/twin.probes.md)
+
+The interventions of Step 6.2: probes ã = a + ε B c, the null action, and the admissibility
+set A_feas ∩ A_demo (Proposition 7, Assumption M6). Unlike the referee maths above, it uses the
+kinematics: `ActionsToJoints` for feasibility and the repo's rotation functions (through
+`repo_import`, torch, lazy) for the rotation path. It does not run the probes: Ctrl-World re-runs
+are WP 4.1, the twin's effect τ_S needs the scene (WP 2.3).
+
+A probe displaces the 15 Hz EEF path in frame W by δ_t = ε (B C)_t / max_s ‖(B C)_s‖,
+C = c.reshape(n_basis, 3), so ε (metres) is exactly the largest displacement. The position
+deltas are solved through the unchanged rotation path, dp̃_i = dp_i + M_i⁻¹ (δ_{i+1} − δ_i) / (g s),
+with M_i = R_i in production (`translation_frame="body"`).
+
+| Name | What it does |
+|---|---|
+| `smooth_basis(H, n_basis)` | B (H, n): b_j(s) = (1 − cos jπs)/2 at s = t/H, t = 1..H, peak 1; zero displacement and velocity at t = 0 |
+| `axis_directions(n_basis)` | the 6 n signed unit directions (one pattern, one axis of W): the default candidates |
+| `probe_displacement(B, c, eps_m)` | δ (H, 3) in W, largest norm exactly `eps_m` |
+| `make_probe(actions, eef_state0, B, c, eps_m, adapter)` | ã (H, 10): only the position channels change; ε = 0 returns a |
+| `null_action(eef_state0, gripper_now=None)` | zero deltas, identity rot6d, the *current* gripper (read as Ctrl-World reads the state) |
+| `probe_feasible(ã, eef_state0, a2j, q0, scene=None)` → (bool, reasons) | A_feas through `ActionsToJoints`: `invalid_action`, `unreachable`, `joint_limit`, `joint_speed`, `branch_switch`; the table-collision part waits for the scene (WP 2.3) |
+| `in_demo_range(ã, stats, ctrl_states=None)` | A_demo as closed per-channel boxes: the policy's action `q01`/`q99` and/or Ctrl-World's `state_01`/`state_99` on the converted EEF states (placeholder until the statistics exist) |
+| `select_directions(a, twin_effect_fn, candidates)` | the twin's two directions: largest sign-consistent min \|τ_S\| (effect), smallest max \|τ_S\| (none), as in Definition 1 |
+| `propose_probes(...)` → `ProbePlan` | all of Step 6.2 for one candidate: a's admissibility, one probe per candidate direction, rejected ones logged, the twin's two directions, or a `NoProbeReason` |
+| `candidate_s_w(s_w, roles)` | one s_W per candidate for `verdict.probe_weight` (O8 default rule: the effect probe's s_W, else the max) |
+| `Probe`, `ProbePlan`, `NoProbeReason` | see [Data types](types.md) |
 
 ## Trust weighting
 

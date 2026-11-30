@@ -117,9 +117,10 @@ their loss mask, as in both existing functions; the mask only multiplies the out
 
 ## The referee maths: how the Phase 1 outputs feed each other
 
-The functions of `compare.py`, `verdict.py` and `conformal.py` are tested one by one; nothing
-calls them in sequence yet (the plugin will, WP 5.1; an end-to-end test is gap G1 in
-`open_items_and_deviations.md`). This is the intended data flow per candidate i, not a call tree.
+The functions of `compare.py`, `verdict.py`, `conformal.py` and `probes.py` are tested one by
+one; nothing calls them in sequence yet (the plugin will, WP 5.1; an end-to-end test is gap G1
+in `open_items_and_deviations.md`). This is the intended data flow per candidate i, not a call
+tree.
 
 ```mermaid
 flowchart TD
@@ -130,18 +131,51 @@ flowchart TD
     cal["conformal.split_fit_calibration → conformal.calibrate<br/>→ m_k (fitting half), q_α (calibration half)"]
     ks["conformal.divergence_chunk (calls abstains)<br/>→ k* or None"]
     g["conformal.grounded_weights<br/>→ g_k"]
-    probes["chunk-0 probe scores of the twin and of Ctrl-World<br/>probes.py WP 2.2, re-runs WP 4.1"]:::planned
+    pp["probes.propose_probes → ProbePlan<br/>probes ã (effect, none) and probes.null_action"]
+    probes["chunk-0 probe scores: τ_S of the twin (WP 2.3)<br/>and Q_W of Ctrl-World re-runs (WP 4.1)"]:::planned
     vd["verdict.twin_decision · common_seed_effect · pooled_sigma<br/>· significance · verdict · combine_probes"]
+    sw["probes.candidate_s_w<br/>one s_W per candidate (O8)"]
     pw["verdict.probe_weight<br/>→ p_0"]
     w["conformal.combined_weights<br/>→ w_k = p_k g_k"]
     adv["trust.trust_weighted_suffix_advantages"]
     phi --> cf --> gs --> ks
     demo --> cal --> ks
     ks --> g --> w
-    probes --> vd --> pw --> w
+    pp --> probes --> vd --> sw --> pw --> w
     w --> adv
     classDef planned stroke-dasharray: 5 5
 ```
+
+## Chunk-0 probes for one candidate (WP 2.2)
+
+`propose_probes` decides whether a candidate gets probes and which ones (Step 6.2). It converts
+each probe once through the kinematics, so the twin's effect function is only called on probes
+that can be executed and stay in the demonstrations' range.
+
+```mermaid
+flowchart TD
+    pp["propose_probes(a, eef_state0, q0, a2j, eps_m, twin_probe_effect, ...)<br/>a (32, 10) → ProbePlan"]
+    adm["admissibility(a): A_feas, then A_demo<br/>else ACTION_INVALID / ACTION_INFEASIBLE / ACTION_OUTSIDE_DEMO_RANGE"]
+    fe["_feasibility: check_actions, ActionsToJoints.step_chunk<br/>IK flags → unreachable, joint_limit, joint_speed, branch_switch"]
+    dr["in_demo_range(ã, stats, ctrl_states)<br/>action box q01/q99, Ctrl-World state box state_01/state_99"]
+    mk["make_probe(a, eef_state0, B, c, eps_m)<br/>for each candidate c (default axis_directions: 18)"]
+    pd["probe_displacement(B, c, eps_m)<br/>δ (32, 3) in W, peak ε"]
+    tf["_translation_frames: M_i (32, 3, 3)<br/>repo _axis_angle_to_matrix, _rot6d_to_matrix (torch)"]
+    rej["probes that fail A_feas ∩ A_demo → rejected<br/>none left → NO_ADMISSIBLE_PROBE"]
+    tw["twin_probe_effect(a, ã) on the admissible probes<br/>τ_S over the twin samples (WP 2.3)"]:::planned
+    sel["_select: effect = max sign-consistent min |τ_S|<br/>none = min max |τ_S| (Definition 1)"]
+    pp --> adm --> fe
+    adm --> dr
+    pp --> mk --> pd
+    mk --> tf
+    pp --> rej
+    pp --> tw --> sel
+    classDef planned stroke-dasharray: 5 5
+```
+
+The null action (`null_action`) is separate: one per group, zero deltas, identity rot6d and the
+current gripper, so it converts to a constant EEF state. The twin needs no simulation for it:
+by P8 its state does not change when the robot does not move.
 
 ## The FK reference fixture
 
