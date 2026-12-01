@@ -1,8 +1,65 @@
 # Twin progress log
 
-Last updated: 30 Nov 2026 (data onboarding). Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
+Last updated: 1 Dec 2026 (WP 6.1). Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
 
 ## Done
+
+**WP 6.1: data checker and T2 demo check on the real data (roadmap §7a items 2-3; G2, V14, V24, V25). Done (1 Dec), with one threshold failed: the round-trip rotation max (decision for you, V14).** One commit, not pushed.
+
+Step 0 (no code), recorded in `open_items_and_deviations.md` and `data_inventory.md`:
+- the gripper is a Robotiq 2F series, most likely a 2F-85 (O27, corrected: my 30 Nov reading of OnRobot lettering on the gripper body was wrong; the OnRobot sticker is on the arm);
+- the laptop is most likely a ThinkPad T430 with the 9-cell battery (O2; PSREF dimensions). Its dimensions come from the spec sheet plus a fit, a minor deviation;
+- your decisions: O25 (a) stratified, O26 (a), V4 W = B;
+- the lab request of 1 Dec: O2, O23, O24 (with the base models), O27, O28, V26 and V28 are marked "requested 1 Dec". Question 8 (depth) was not in your list (check).
+
+Pass thresholds, **fixed on 1 Dec before the first run on the real data** (`twin.demo_check.THRESHOLDS`; the tests and the sensitivity check had run on the synthetic dataset only). If one fails, it is reported as failed, not changed afterwards.
+
+| Check | Threshold | Why this value |
+|---|---|---|
+| Layout (`twin.demo_data.check_layout`, with the ffprobe/ffmpeg checks) | every check passes | The layout as found on 30 Nov (`data_inventory.md` §2); tolerances are margins above the values found then |
+| Round trip, 10-D → 15 Hz waypoints, every policy window, home targets excluded: position | max ≤ 1e-5 m | float32: 32 chained steps on coordinates below 1 m stay below about 4e-6 m |
+| Round trip: rotation (geodesic) | max ≤ 1e-3 rad, median ≤ 1e-5 rad | about 1e-6 rad away from π; near π, production's float32 rotation-vector extraction (`sqrt(1 + trace)`, clamped at 1e-8) loses up to about 5e-4 rad |
+| Round trip: gripper | max ≤ 1e-6 | float32 passthrough |
+| Tracking: twin joints vs commanded joints, 30 Hz, home rows excluded | median EEF position error < 1 mm | your proposal |
+| Commanded vs measured joints at the fitted lag; twin vs measured; IK flags | report only | WP 6.2 fits the controller |
+
+Each threshold is evaluated on the fitting half, the calibration half and all 40 episodes.
+
+
+| Item | Where | Result |
+|---|---|---|
+| Data checker | `src/twin/demo_data.py` | `load_demo_data`, `check_layout`, `home_target_mask`, `rotvec_branches`, `FfmpegVideo` (system ffmpeg, frames by decode index). Real data: **every check passes**, including ffprobe of the three AV1 files (640×480, 30/1, 11,939 frames each) and RGB order (frame 0 of episode 0 against the lab's PNG: MSE 0.0; channels swapped: 1,838). The 30 Nov facts are reproduced: \|r\| of the states in [2.929, 3.304], of the actions in [2.934, 3.230], 6,142 state and action rows above π; 120 home rows, exactly frame 0 and the last two frames of each episode; FK(joint action) against the EEF action 3.2e-8 m and 6.1e-6 rad; FK(joint state) against the EEF state median 1.50 mm, max 4.11 mm, 0.63°; other-branch episodes 0, 14, 15, 16, 23, 26, 31, 39 (2,333 rows; home rows excluded) |
+| Policy windows | `twin.repo_import.load_policy_window_methods`, `twin.demo_check.policy_windows` | The dataset module needs `lerobot` (not installed), so `_build_index`, `_select_observation_rows` and `_build_relative_eef_action` are compiled from the vendored source with `ast` (no copy; its sha256 is in the report). 9,379 windows: every start the policy indexes. The window tolerance (2e-4 s) and stride (1) are the class defaults; the production policy config (F2) may set others (check) |
+| Round trip | `round_trip` | 300,048 targets (80 home targets masked: 2 windows per episode end on one). Position max **5.7e-7 m**; rotation median **5.6e-6 rad**, max **4.5e-3 rad: FAILED** (threshold 1e-3; 3 targets in episode 15, calibration half; the next worst is 9.7e-4, in the fitting half); gripper error 0 |
+| Tracking | `track_episode` | 165 rollout-aligned chunks, all IK-feasible (no speed, limit or branch flag). Median of all frames **9.2e-7 m: passes**, but trivially (below). Recorded waypoints (even frames): median 7.6e-5 mm, max 1.2e-3 mm. Interpolated frames: median 0.90 mm, p95 2.3, max 12.0 mm. Frame 1 of each chunk: median 6.0 mm, p95 16.6, max 40.8 mm. Joint error median 0.008°, p95 0.35°, max 5.0° |
+| Lag | `fit_lag` on the fitting half (median EEF position error) | **6 frames (200 ms).** Median error for lags 0..10, fitting half: 12.5, 10.2, 7.9, 5.7, 3.7, 1.82, **1.67**, 3.75, 6.0, 8.2, 10.4 mm; the calibration half has the same minimum (1.61 mm at 6, 1.78 at 5). At lag 6: commanded vs measured median 1.64 mm, p95 5.8, max 25.4; twin vs measured median 1.51 mm, p95 5.2, max 23 |
+| Ctrl-World conditioning (V24) | `conditioning_branches` | 4,187 of the 9,379 windows (45 %) give Ctrl-World a rotation-vector sequence with a jump of more than π. 24.03 % of the recorded targets have \|r\| > π, and exactly those (24.03 %) come out on the other branch (\|r\| ≤ π; max π). The anchor is passed through unchanged, so in the 8 other-branch episodes the first conditioning state has rx > 0. Episodes 1 and 35 have no jump (new O30) |
+| Split (O25, V15) | `configs/close_twin_split.json`; `twin.conformal.split_fit_calibration_stratified` | Seed 20261201 (the decision's date), numpy 2.4.6. Fit: 2, 4, 5, 7, 8, 11, 12, 14, 17, 19, 23, 24, 25, 26, 29, 31, 33, 34, 38, 39 (eval 7, 14, 26, 31). Calibration: 0, 1, 3, 6, 9, 10, 13, 15, 16, 18, 20, 21, 22, 27, 28, 30, 32, 35, 36, 37 (eval 6, 20, 32, 37) |
+| Script and outputs | `scripts/check_laptop_demos.py`; `outputs/wp61/` (gitignored) | 11 s on CPU, read-only on the data. `report.json`, `episodes.csv` (one row per episode), `eef_position_two_episodes.png` (episodes 2 and 0), `tracking_error_by_frame.png`, `lag_curve.png`, `rotvec_branches.png` (episode 0). Run twice: the second run only added the waypoint/interpolated split of the tracking error (report only); every other number is identical. Exit code 1 (one threshold failed) |
+| Tests | `tests/test_twin_demo_check.py` (26 with parametrisation) | Written first: collection **failed** (`ImportError: cannot import name 'demo_check'`). Two of my test assumptions were wrong and were corrected before the real run: the branch test counted home rows (now excluded in `rotvec_branches`, documented), and "a jump in every window" ignored that targets with \|r\| > π come out on the anchor's branch (now the exact rule). Now **26 passed**; twin subset **268 passed** (242 + 26); `ruff check` and `ruff format --check` clean on the new and changed files |
+| Docs | `docs/code/` (`files.md`, `flows.md`, `types.md`, `layout.md`, `testing.md`, `deps.md`, two API pages), `mkdocs.yml`; book chapters 04 and 06 | `make_code_deps.py` rerun (`--check`: up to date); docs **24 passed**; `mkdocs build --strict`: no warning; book: 82 pages, no error or undefined reference, the same box warnings as on 27 Nov (1 overfull, 9 underfull). Chapter 06 lists the four decisions of 1 Dec |
+
+**The failed threshold: round-trip rotation max, 4.5e-3 rad against 1e-3.** Not changed. The cause, found after the run:
+- 3 of the 300,048 targets fail, all in episode 15. Each has a rotation within 1e-4 rad of π (\|r\| − π = +9.3e-5).
+- Near π, production's float32 `_rotation_matrix_to_quat` takes the sign of each quaternion component from an off-diagonal difference. For z that is r10 − r01 ≈ 2 sin θ n_z ≈ 2e-7, which is below float32 noise.
+- So the small z component (n_z ≈ 0.001) gets the wrong sign. The recorded r_z −0.00347 should map to +0.00347 on the other branch; it came out −0.00353.
+- My a-priori bound covered the loss of magnitude near π, not this sign flip.
+
+The error grows towards π: median 8.5e-5 rad within 1e-4 of π (684 targets), 2.2e-4 within 1e-3 (3,492), 2.9e-5 within 1e-2, 4.8e-6 beyond. The twin gets the same targets as Ctrl-World bit for bit, so this cannot make the two disagree; it limits how exactly the shared conversion reproduces a demo near π (0.26° at worst). Decision for you (V14).
+
+**The tracking threshold passes trivially.** Half of the 30 Hz targets are the recorded 15 Hz waypoints themselves, which IK reaches to 1e-6 m. So the median over all frames sits at the waypoint level (9e-7 m) whatever happens on the other half.
+- On the interpolated frames the median is 0.90 mm (fitting half 0.94, calibration half 0.86): the 15 → 30 Hz slerp misses the recorded 30 Hz commands by about 1 mm.
+- Frame 1 of each chunk lies halfway between the measured anchor and a command, so it carries half the command-to-state gap (median 6.0 mm). This measures V27's (check).
+
+Not re-specified; a suggestion is in V14.
+
+Sensitivity check (each break reverted; 6 breaks, all caught after the synthetic dataset got a boundary episode length):
+- rotations compared as vectors instead of by geodesic angle (round-trip test);
+- the lag applied with the wrong sign (lag test);
+- the gripper k/255 check dropped (checker test, gripper case);
+- chunks allowed to end on the home rows: first **missed**, because no synthetic episode length put a chunk's end on frame L − 2. Episode 0 now has 194 frames (tracking test);
+- the policy windows built at 30 Hz instead of 15 Hz (window test);
+- home targets left in the round-trip statistics (round-trip test).
 
 **Data onboarding: the AWYI lab data (not a WP). Done (30 Nov).** The lab data arrived in `data_awyi/` (40 GB, local, gitignored). Nothing in it was modified. Full facts, evidence and the data-to-plan map: `docs/thesis/data_inventory.md`. No WP was implemented.
 
@@ -218,6 +275,14 @@ Acceptance (1 mm / 0.1 deg): met by a wide margin; the solver tolerance is 1e-6.
 
 ## Decisions and why
 
+- **WP 6.1 (1 Dec), yours:** the 20/20 split over all 40 demos, stratified with 4 eval episodes per half (O25 (a)); chunk 5 pooled with chunk 4 (O26 (a)); W = B (V4); the laptop's dimensions from the spec sheet plus a fit, not a measurement (O2, a minor deviation); the thresholds' proposal (10-D → waypoints to float32 precision; tracking median < 1 mm).
+- **WP 6.1, mine (review):**
+  - the policy's window methods are compiled from the vendored source, so that no `lerobot` is needed;
+  - tracking uses rollout-aligned chunks (0, 64, ...) with the measured state as anchor, as the policy is trained, and the IK seed carried from chunk to chunk;
+  - the lag is fitted by the median EEF position error, which gives 6 frames (the inventory's 5 came from the mean joint error);
+  - home rows are left out of the branch report;
+  - the numbers of the thresholds and the split seed 20261201.
+
 - **The DH constants are read from the repo function, not from a UR datasheet.** That function produced Ctrl-World's conditioning states, so the twin must reproduce it. Reading it also confirms the twist angles (π/2, 0, 0, π/2, −π/2, 0), which the guide had left as "(check)".
 - **Reference table in float64.** In float32 the repo function is off by up to 5.9e-5 rad (4 of 1000 samples above 1e-5), which is over the T1 tolerance.
 - **Fixture is JSON.** `.npz` is gitignored and `scripts/verify_no_weights.py` rejects it. JSON float repr round-trips float64 exactly.
@@ -317,16 +382,22 @@ Acceptance (1 mm / 0.1 deg): met by a wide margin; the solver tolerance is 1e-6.
 
 ## In progress
 
-Nothing half-done. Phase 1 (WP 1.1 to WP 1.5), WP D.1, D.2 and WP 2.2 are closed (WP 2.2 committed as `ebdfe82`); the WP 1.1 Windows checks are listed under open problems. The data onboarding of 30 Nov is one commit, not pushed. The first CI run after the push of D.1 and D.2 was not visible from here (`gh` is not installed): check it in the Actions tab (O15, V18, V19).
+Nothing half-done. WP 6.1 is closed with one failed threshold, which is a decision for you (V14). Phase 1 (WP 1.1 to WP 1.5), WP D.1, D.2 and WP 2.2 are closed (WP 2.2 committed as `ebdfe82`); the WP 1.1 Windows checks are listed under open problems. The data onboarding (`9d6bfcc`) and WP 6.1 are separate commits, not pushed. The first CI run after the push of D.1 and D.2 was not visible from here (`gh` is not installed): check it in the Actions tab (O15, V18, V19).
 
 ## Open problems
 
 - **Data onboarding (30 Nov), open problems** (details in `open_items_and_deviations.md`):
   - **The six production files are missing** (O24; paths and what each blocks: `data_inventory.md` §4.1). Blocked: WP 4.1, V3, O20, O22, T6 and Step 5 replays, the cluster smoke run.
   - **No camera calibration** (O28): ask the lab to read the intrinsics from the serials; extrinsics and the wrist `T_EC` may have to come from WP 3.3.
-  - **Decisions for you:** the 20/20 split against the 8 eval scenes (O25); chunk 5 covered by 9 demos (O26); W = B (V4).
-  - **Ask the lab:** the gripper model, Robotiq driver vs OnRobot branding (O27); which data each model saw (O23); the laptop model and dimensions; synchronisation (V28).
-  - **Checks for WP 6.1:** rotvec branches in 8 episodes (V24); the home-target rows (V25); the 1.5 mm / 0.6° EEF-vs-FK offset (V26); the lag of ≈ 5 frames (V27).
+  - **Decided 1 Dec:** O25 (a) stratified, O26 (a), V4 W = B; the split is stored (V15).
+  - **Requested from the lab on 1 Dec:** the six files and the base models (O24), calibration (O28), the gripper (O27: Robotiq 2F-85 or 2F-140, mount), the laptop (O2: T430?), joint limits and table height, training data (O23), the EEF-state offset (V26), timing (V28).
+  - **Checks for WP 6.1:** done on 1 Dec (V24, V25, V27 measured; V26 stays with the lab).
+- **WP 6.1 (1 Dec), open problems:**
+  - **The round-trip rotation max failed** (4.5e-3 rad > 1e-3; 3 targets within 1e-4 rad of π): accept it as production's float32 limit near π, or not (V14, decision for you).
+  - **The tracking threshold is weak:** the median over all frames is set by the recorded waypoints. On the interpolated frames it is 0.90 mm (V14).
+  - **Ctrl-World's rotation conditioning jumps between branches** in 45 % of the policy windows, and 24 % of its targets sit on the other branch from the dataset (new O30). Whether this is off-distribution depends on what Ctrl-World was trained on (O23); F5's rx range will show it.
+  - 80 of the policy's 9,379 windows end on a home target (V25). Whether the policy trained on them depends on the production config (F2) (check).
+  - The window tolerance and stride are the dataset class's defaults (check against F2).
   - **`data_awyi/` is not write-protected** (O29).
   - **`scripts/verify_no_weights.py` scans the working tree, not git.** It ignores `.gitignore` and already failed locally before this task (symlinks and `datasets`/`logs` folders inside `.venv`). The `laptop_data/` symlinks add four more lines. Nothing of `laptop_data/` or `data_awyi/` is tracked (checked with `git status` / `git ls-files` at the commit). Option: make the guard check `git ls-files` only (your call; not changed here).
 - **Resolved 30 Nov (O1), kept for the record:** the delivered file holds EEF poses; the joints are in `file-000.parquet.bak_joint_to_eef_20260606`; FK check in `data_inventory.md` §2.1. The text below is the reasoning of 17 Nov, before the data.
@@ -385,7 +456,12 @@ Nothing half-done. Phase 1 (WP 1.1 to WP 1.5), WP D.1, D.2 and WP 2.2 are closed
 
 ## Exact next step
 
-**After the data onboarding (30 Nov):**
+**After WP 6.1 (1 Dec):**
+1. You: review and push `9d6bfcc` (data onboarding) and the WP 6.1 commit. Decide V14: accept the round-trip failure near π as production's float32 limit, or not; and whether to re-specify the tracking threshold on the interpolated frames.
+2. Next WP (CPU): **WP 2.3** with `mode="fixed_closed"`. The gripper from the Robotiq 2F-85 model (MuJoCo Menagerie `robotiq_2f85` is a download: ask first), the laptop from the T430 spec sheet, then a fit on the data. After that, **WP 3.4 + WP 6.2**: lag range 0-10 frames, starting from the fitted 6.
+3. On arrival of F3-F5: `python scripts/inspect_laptop_data.py` (FOUND and sha256), then V3, V23, O20, O22 and O30 (F5's rx range), then WP 4.1.
+
+**After the data onboarding (30 Nov)** (items 1-2 done on 1 Dec, except the push):
 1. You: review and push the data-onboarding commit. Send the lab the missing files list and questions (`data_inventory.md` §4; O24, O28, O27, O23). Decide O25, O26 and V4. Optionally run `chmod -R a-w data_awyi` (O29).
 2. Next WP (CPU, needs nothing missing): **NEW WP 6.1**, the data checker and the T2 demo check on the real data (roadmap §7a item 2; G2, V14 re-specified, V24-V26). Then **WP 2.3** with `mode="fixed_closed"` (§7a item 4), and **WP 3.4 + NEW WP 6.2** (controller lag ≈ 5 frames, V27).
 3. On arrival of F3-F5: `python scripts/inspect_laptop_data.py` (FOUND + sha256), then V3, V23, O20, O22 (§7a item 11), then WP 4.1.

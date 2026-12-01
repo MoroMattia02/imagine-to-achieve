@@ -7,7 +7,7 @@ Every departure from the plan, with what the plan says, what was done instead, w
 was approved, is tracked in \code{docs/thesis/open\_items\_and\_deviations.md}. ``The plan'' means,
 in order of precedence, the proposal (\cref{ch:proposal}), the data-free roadmap, the implementation
 plan and the detailed guide. This chapter lists only the decisions marked \emph{Approved} there,
-as of 27 November 2026.
+as of 1 December 2026.
 
 \section{Approved decisions}
 
@@ -54,6 +54,15 @@ WP D.2 & \code{scripts/make\_book\_figures.py} writes the four images of \cref{c
 \code{docs/book/figures/} by default. & 27 Nov\\
 WP D.2 & The book is compiled locally with TinyTeX (TeX Live in user space); CI uses its own TeX
 Live image. & 27 Nov\\
+Step 5 (O25) & The 20/20 split uses all 40 demonstrations, stratified: each half holds 4 of the
+8 RL evaluation episodes. It is fixed with a seed and the ids are stored
+(\code{configs/close\_twin\_split.json}). & 1 Dec\\
+Step 7.3 (O26) & Per-chunk thresholds for chunks 1--4; chunk 5, reached by only 9 demonstrations, is
+pooled with chunk 4. & 1 Dec\\
+Frames (V4) & The world frame is the UR5 base frame ($W=B$), so $T_{WB}$ is the identity; every
+recorded pose is already in $B$. & 1 Dec\\
+Step 1 (O2) & The laptop's dimensions come from the manufacturer's spec sheet (most likely a ThinkPad
+T430) plus a fit on the data, not from a measurement (a minor deviation). & 1 Dec\\
 \bottomrule
 \end{longtable}}
 

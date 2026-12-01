@@ -92,6 +92,8 @@ nav:
       - twin.cameras: reference/twin.cameras.md
       - twin.compare: reference/twin.compare.md
       - twin.conformal: reference/twin.conformal.md
+      - twin.demo_check: reference/twin.demo_check.md
+      - twin.demo_data: reference/twin.demo_data.md
       - twin.ik: reference/twin.ik.md
       - twin.init_fit: reference/twin.init_fit.md
       - twin.probes: reference/twin.probes.md

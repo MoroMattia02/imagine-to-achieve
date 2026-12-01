@@ -177,6 +177,35 @@ The null action (`null_action`) is separate: one per group, zero deltas, identit
 current gripper, so it converts to a constant EEF state. The twin needs no simulation for it:
 by P8 its state does not change when the robot does not move.
 
+## The demo check on recorded data (WP 6.1)
+
+`scripts/check_laptop_demos.py` runs the checker, then `run_demo_check` on every episode of the
+stored split. The policy's 10-D actions come from the policy dataset's own methods, so the round
+trip tests the conversion the policy, Ctrl-World and the twin share.
+
+```mermaid
+flowchart TD
+    ld["demo_data.load_demo_data(root)<br/>EEF file + joint backup → DemoData"]
+    ck["demo_data.check_layout(data, video=FfmpegVideo())<br/>→ LayoutReport"]
+    sp["demo_check.load_split(configs/close_twin_split.json)<br/>20/20, 4 eval episodes per half"]
+    lag["fit_lag(fitting half) → LagFit<br/>commanded vs measured joints"]
+    pw["policy_windows(data, e)<br/>repo_import.load_policy_window_methods():<br/>_build_index, _select_observation_rows,<br/>_build_relative_eef_action → (W, 32, 10)"]
+    rt["round_trip: actions.actions_to_eef_targets<br/>vs recorded waypoints (geodesic)"]
+    cb["conditioning_branches<br/>rotation vectors Ctrl-World receives"]
+    tr["track_episode: chunks at 0, 64, ...<br/>actions.ActionsToJoints (W = B) vs commanded joints"]
+    le["lag_errors at the fitted lag<br/>commanded vs measured, twin vs measured"]
+    rep["DemoCheckReport<br/>per episode, distributions per half, Thresholds"]
+    ld --> ck
+    ld --> sp --> lag
+    sp --> pw --> rt --> cb
+    pw --> tr
+    lag --> le
+    rt --> rep
+    cb --> rep
+    tr --> rep
+    le --> rep
+```
+
 ## The FK reference fixture
 
 `make_twin_fk_reference.main()` calls `load_eef_pose_adapter()` and the repo's

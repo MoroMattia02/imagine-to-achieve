@@ -19,11 +19,13 @@ flowchart TD
         twin_cameras["cameras.py<br/>uses numpy"]
         twin_compare["compare.py<br/>uses numpy"]
         twin_conformal["conformal.py<br/>uses numpy"]
+        twin_demo_check["demo_check.py<br/>uses numpy"]
+        twin_demo_data["demo_data.py<br/>uses numpy, pyarrow"]
         twin_ik["ik.py<br/>uses numpy"]
         twin_init_fit["init_fit.py<br/>uses numpy"]
         twin_probes["probes.py<br/>uses numpy"]
         twin_render["render.py<br/>uses numpy"]
-        twin_repo_import["repo_import.py"]
+        twin_repo_import["repo_import.py<br/>uses numpy"]
         twin_robot["robot.py<br/>uses numpy"]
         twin_scene["scene.py<br/>uses numpy"]
         twin_session["session.py<br/>uses numpy"]
@@ -34,8 +36,8 @@ flowchart TD
         rlinf_modified_algorithms_advantages["advantages.py"]
         rlinf_modified_algorithms_trust["trust.py"]
     end
+    ext__file_loaded_by_path_["(file loaded by path)<br/>loaded by path"]:::external
     ext_mujoco["mujoco"]:::external
-    ext_third_party_rlinf_runtime_rlinf_envs_world_model_eef_pose_adapter_py["eef_pose_adapter.py<br/>loaded by path"]:::external
     ext_torch["torch"]:::external
     rlinf_modified_algorithms_advantages --> rlinf_modified_algorithms_trust
     rlinf_modified_algorithms_advantages --> ext_torch
@@ -45,6 +47,13 @@ flowchart TD
     twin_actions --> twin_repo_import
     twin_actions --> twin_transforms
     twin_compare --> twin_cameras
+    twin_demo_check --> twin_actions
+    twin_demo_check --> twin_demo_data
+    twin_demo_check --> twin_repo_import
+    twin_demo_check --> twin_robot
+    twin_demo_check --> twin_transforms
+    twin_demo_data --> twin_robot
+    twin_demo_data --> twin_transforms
     twin_ik --> twin_robot
     twin_ik --> twin_transforms
     twin_init_fit --> twin_scene
@@ -52,7 +61,8 @@ flowchart TD
     twin_probes --> twin_actions
     twin_probes --> twin_repo_import
     twin_render -.->|lazy| ext_mujoco
-    twin_repo_import -.->|by path, lazy| ext_third_party_rlinf_runtime_rlinf_envs_world_model_eef_pose_adapter_py
+    twin_repo_import -.->|by path, lazy| ext__file_loaded_by_path_
+    twin_repo_import -.->|lazy| ext_torch
     twin_robot -.->|lazy| ext_mujoco
     twin_session --> twin_actions
     twin_session --> twin_scene
@@ -69,6 +79,13 @@ flowchart TD
 | `twin.actions` | `twin.repo_import` | `load_eef_pose_adapter` | at import |
 | `twin.actions` | `twin.transforms` | `geodesic_angle`, `invert_T`, `make_T`, `rotvec_to_matrix` | at import |
 | `twin.compare` | `twin.cameras` | `PHYSICAL_CAMERAS` | at import |
+| `twin.demo_check` | `twin.actions` | `ActionsToJoints`, `AdapterConfig`, `EEFTargets`, `actions_to_eef_targets` | at import |
+| `twin.demo_check` | `twin.demo_data` | `ACTION_KEY`, `DemoData`, `STATE_KEY`, `home_target_mask`, `rotvec_branches` | at import |
+| `twin.demo_check` | `twin.repo_import` | `load_policy_window_methods` | at import |
+| `twin.demo_check` | `twin.robot` | `fk` | at import |
+| `twin.demo_check` | `twin.transforms` | `geodesic_angle`, `rotvec_to_matrix` | at import |
+| `twin.demo_data` | `twin.robot` | `fk` | at import |
+| `twin.demo_data` | `twin.transforms` | `geodesic_angle`, `rotvec_to_matrix` | at import |
 | `twin.ik` | `twin.robot` | `JOINT_LIMITS`, `TCP_OFFSET`, `UR5_DH`, `dh_transform`, `fk` | at import |
 | `twin.ik` | `twin.transforms` | `geodesic_angle`, `invert_T`, `make_T`, `so3_log` | at import |
 | `twin.init_fit` | `twin.scene` | `SceneState` | at import |
@@ -76,7 +93,8 @@ flowchart TD
 | `twin.probes` | `twin.actions` | `ACTION_DIM`, `ActionsToJoints`, `AdapterConfig`, `JointChunk`, `PRODUCTION_ADAPTER`, `check_actions`, `identity_actions` | at import |
 | `twin.probes` | `twin.repo_import` | `load_eef_pose_adapter` | at import |
 | `twin.render` | `mujoco` | the module | lazy, in `TwinRenderer.__init__` |
-| `twin.repo_import` | `third_party/rlinf_runtime/rlinf/envs/world_model/eef_pose_adapter.py` | the whole file, with `importlib` | lazy, in `load_eef_pose_adapter` |
+| `twin.repo_import` | `(file loaded by path)` | the whole file, with `importlib` | lazy, in `_load_by_path` |
+| `twin.repo_import` | `torch` | the module | lazy, in `load_policy_window_methods` |
 | `twin.robot` | `mujoco` | the module | lazy, in `load_ur5_model` |
 | `twin.session` | `twin.actions` | `ActionsToJoints`, `JointChunk` | at import |
 | `twin.session` | `twin.scene` | `ChunkRollout`, `LaptopScene`, `SceneState` | at import |

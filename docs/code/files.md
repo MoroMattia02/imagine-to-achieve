@@ -50,6 +50,13 @@ it (`functools.cache`). Loading by path avoids `import rlinf...`, which would ru
 package `__init__` and pull in Ray and the whole training stack. `EEF_POSE_ADAPTER_PATH` is the
 file's location.
 
+WP 6.1 adds the policy side, for the demo check:
+
+| Name | What it does |
+|---|---|
+| `load_pose_utils()` | the Cosmos policy's `pose_utils.py` by file path (`POSE_UTILS_PATH`; torch and scipy) |
+| `load_policy_window_methods()` | `UR5EEFLeRobotDataset._build_index`, `._select_observation_rows` and `._build_relative_eef_action`, compiled with `ast` from the vendored `ur5_eef_lerobot_dataset.py` (`POLICY_DATASET_PATH`) together with its two feature-name constants; plus the file's `source_sha256`. The module itself cannot be imported here (it needs `lerobot`); nothing is copied, and tracebacks show the vendored file's line numbers |
+
 ### `twin.ik`
 
 `src/twin/ik.py` · implemented · [API](reference/twin.ik.md)
@@ -203,6 +210,7 @@ numpy, `math` and `fractions`. Chunks are 0-based; `k* = None` stands for k* = �
 | `grounded_weights(k_star, N, w_min, *, soft, ...)` | g of eq. (18): hard step at k*, or the soft ablation (logistic around q_α on the running max) |
 | `combined_weights(p0, g)` | w_k = p_k g_k of eq. (18) with p_k = 1 for k ≥ 1; not clipped, so w ∈ [w_min², 1] |
 | `split_fit_calibration(episode_ids, seed)` | the 20/20 split of the demonstrations (Step 5) |
+| `split_fit_calibration_stratified(strata, seed)` | the same split inside each stratum, joined: each half holds half of the RL eval episodes (O25 (a), 1 Dec); the close split is stored in `configs/close_twin_split.json` (V15) |
 | `per_chunk_scale(S_fit)` | m_k: median score per chunk on the fitting half (Step 7.3) |
 | `calibrate(scores, abstain, fit_ids, calib_ids, alpha)` → `Calibration` | m from the fitting ids, q_α from the calibration ids |
 | `appearance_floor(delta_q_s_appearance)` | η0 = 95th percentile of \|ΔQ_S\| and η = 2 η0 (Step 5.3) |
@@ -266,6 +274,47 @@ The synthetic engine's advantage function `grpo_action_suffix_advantages`, with 
 frozen copy); otherwise it builds a contiguous group index and calls
 `trust_weighted_suffix_advantages`.
 
+## Recorded data (Phase 6)
+
+### `twin.demo_data`
+
+`src/twin/demo_data.py` · implemented (WP 6.1) · [API](reference/twin.demo_data.md)
+
+Loads the lab's laptop dataset (LeRobot v3) and checks it against the layout as found on 30 Nov
+(`docs/thesis/data_inventory.md` §2), so a different file or a wrong assumption fails loudly (G2).
+numpy, pyarrow; system `ffprobe`/`ffmpeg` for the optional video checks.
+
+| Name | What it does |
+|---|---|
+| `load_demo_data(root, joint_backup=...)` → `DemoData` | `meta/info.json`, `meta/episodes`, every `data/chunk-*/file-*.parquet`, and the joint backup `*.bak_joint_to_eef_20260606` when present; no checks |
+| `DemoData.rows(e)`, `.episode_ids()`, `.video_path(cam, e)` | row numbers of an episode in frame order; the episodes; the video file of a camera |
+| `ExpectedLayout`, `LAPTOP_LAYOUT` | the layout as found, with tolerances a margin above the values found |
+| `check_layout(data, expected, video=None)` → `LayoutReport` | features and names, three RGB cameras, AV1 30 fps; frame and timestamp grid; cameras aligned and back to back; gripper k/255; positions within reach; \|r\| ≤ 3.31; home rows exactly frame 0 and the last two; joint backup aligned and FK(joint action) = EEF action. With `video`: codec, size, fps and frame count by ffprobe, RGB order and frame index against the lab's PNG of frame 0 |
+| `home_target_mask(data)` | the rows that command the home joints (V25), from the joint backup, else from the EEF position |
+| `rotvec_branches(data)` → `BranchReport` | rows where state and action encode nearby rotations as vectors more than π apart (V24); compared by geodesic angle |
+| `FfmpegVideo` | `VideoTools` with the system ffprobe/ffmpeg: frames selected by decode index (`select=eq(n,N)`), libdav1d |
+| `frame_number(t, fps)` | decode index of a video time; raises off the frame grid |
+
+### `twin.demo_check`
+
+`src/twin/demo_check.py` · implemented (WP 6.1) · [API](reference/twin.demo_check.md)
+
+The T2 demo check (V14 as re-specified on 30 Nov): the policy's 10-D actions built from the
+recorded episode as the policy's dataset builds them, converted back by the production
+conversion, tracked by the twin, and compared with the commanded and measured joints.
+
+| Name | What it does |
+|---|---|
+| `policy_windows(data, e, starts=None)` → `PolicyWindows` | the policy's training windows (every start its dataset indexes, or `starts`), through `load_policy_window_methods()`: anchor = recorded state, targets = recorded actions at t + i/15 s, 10-D float32 |
+| `round_trip(data, windows, home)` → `RoundTrip` | `actions_to_eef_targets` back to 15 Hz waypoints vs the recorded ones: position, geodesic rotation, gripper; home targets masked |
+| `conditioning_branches(data, windows)` → `ConditioningBranches` | the rotation vectors production hands Ctrl-World: the anchor unchanged, targets with \|r\| ≤ π, branch jumps (V24) |
+| `chunk_starts(L)`, `track_episode(data, e)` → `Tracking` | rollout-aligned chunks (0, 64, ...) that stop before the home rows; `ActionsToJoints` with W = B; errors against the commanded joints |
+| `fit_lag(data, episodes, max_lag)` → `LagFit`, `lag_errors(...)` → `LagErrors` | integer lag between commanded and measured joints (median EEF position error); errors at a given lag |
+| `Split`, `load_split(path)` | the stored fit/calibration split (`configs/close_twin_split.json`) |
+| `summarize(x)` | n, median, p95, max |
+| `Thresholds`, `THRESHOLDS` | the pass thresholds fixed before the first real run (1 Dec) |
+| `run_demo_check(data, split)` → `DemoCheckReport` | everything above for every episode: per-episode rows, distributions per half, threshold checks |
+
 ## Scripts
 
 | Script | What it does |
@@ -274,4 +323,6 @@ frozen copy); otherwise it builds a contiguous group index and calls
 | `scripts/make_twin_fk_reference.py` | 1000 random joint vectors through the repo's `ur5_joint_actions_to_eef_states` in float64 → `tests/fixtures/twin_fk_reference_ur5.json`, with source hash and commit |
 | `scripts/twin_view.py` | viewer: `--model ur5`, `--replay q.json/.npz`, `--demo-chunk [--chunks N]`, `--loop` |
 | `scripts/make_code_deps.py` | the generated block of [deps.md](deps.md); `--check` fails if it is stale |
+| `scripts/inspect_laptop_data.py` | data onboarding (30 Nov): prints the facts of `docs/thesis/data_inventory.md`; `--frames` extracts first frames and previews (read-only) |
+| `scripts/check_laptop_demos.py` | WP 6.1 on the real data: `check_layout` with ffmpeg, `run_demo_check`, `outputs/wp61/` (report, CSV, four plots); `--write-split` stored the split once |
 | `scripts/make_book_figures.py` | four figures of the book's FPO chapter, as PDF, into the folder given (CI: `docs/book/figures`) |

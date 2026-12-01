@@ -15,7 +15,8 @@ numbers cannot drift:
   -> ``divergence_chunk``;
 - grounded term ``g`` of eq. (18) (hard step, or the soft ablation) -> ``grounded_weights``, and
   ``w = p g`` -> ``combined_weights`` (not clipped at w_min, decided 26 Nov);
-- calibration: the 20/20 split of the demonstrations (Step 5), ``m_k`` = median score per chunk
+- calibration: the 20/20 split of the demonstrations (Step 5), plain or stratified (each half
+  holds half of the RL eval episodes, O25), ``m_k`` = median score per chunk
   on the fitting half (Step 7.3), ``q_alpha`` on the calibration half (Step 7.4), the appearance
   floor ``eta0`` and ``eta = 2 eta0`` (Step 5.3), and the defaults ``s0 = 2``, ``alpha = 0.1``.
 
@@ -319,6 +320,30 @@ def split_fit_calibration(
     fit = tuple(sorted(ordered[i] for i in perm[:half]))
     calib = tuple(sorted(ordered[i] for i in perm[half:]))
     return fit, calib
+
+
+def split_fit_calibration_stratified(
+    strata: Sequence[Sequence[Hashable]], seed: int
+) -> tuple[tuple[Hashable, ...], tuple[Hashable, ...]]:
+    """The Step 5 split, balanced within each stratum (O25 (a), decided 1 Dec 2026).
+
+    Each stratum (e.g. the 32 RL training episodes and the 8 RL eval episodes) is split by
+    ``split_fit_calibration(stratum, seed)``, and the halves are joined, so each half holds half
+    of every stratum (the calibration half gets the extra episode of an odd stratum). Strata must
+    be disjoint. Both halves are returned sorted. Record the result (V15).
+    """
+    seen: set[Hashable] = set()
+    fit: list[Hashable] = []
+    calib: list[Hashable] = []
+    for stratum in strata:
+        ids = list(stratum)
+        if seen & set(ids):
+            raise ValueError("strata must be disjoint")
+        seen |= set(ids)
+        f, c = split_fit_calibration(ids, seed)
+        fit += f
+        calib += c
+    return tuple(sorted(fit)), tuple(sorted(calib))
 
 
 def per_chunk_scale(S_fit: np.ndarray) -> np.ndarray:

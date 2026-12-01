@@ -2,6 +2,8 @@
 
 What arrived in `data_awyi/` on 30 Nov 2026, what it says about the laptop-closing task, and what it unblocks in the plan. Data onboarding only: no WP was implemented. Branch `twin`.
 
+**Updated 1 Dec 2026 (WP 6.1, Step 0):** the gripper and laptop facts in §2.5 (gripper corrected: Robotiq, not OnRobot); your decisions on the split (O25), chunk 5 (O26) and the world frame (V4, W = B); the request sent to the lab on 1 Dec (§4). **WP 6.1** then checked the layout with a tested checker (`twin.demo_data.check_layout`: every check passes) and ran the T2 demo check (`scripts/check_laptop_demos.py`; results in `progress.md`): §2.1 lag, §2.2 split, §3.2 item 2 and §3.3.
+
 - **Reproduce:** `python scripts/inspect_laptop_data.py` prints every fact in §2 (CPU, about 10 s); `--frames` also writes the first frames and previews (§2.6). The script is read-only and is not the G2 data checker.
 - **Local layout:** `laptop_data/` (gitignored) holds symlinks into `data_awyi/` and the extracted frames; `laptop_data/MANIFEST.md` lists the source, size, method and sha256 of each item.
 - Anything not verified by running it is marked **(check)**. "Evidence" names the file and key, or the script section whose output is quoted.
@@ -64,7 +66,7 @@ Section names below are those of the script's output.
 | Units: metres and radians. Rotation is a **rotation vector** (axis-angle, `R = exp([r]×)`), not a quaternion, with UR's sign: `-r` is off by at least 11° wherever \|r\| is not near π. | script, "O1": `+rotvec max 0.71 deg, -rotvec min 11.05 deg` |
 | **\|r\| goes above π.** The "unwrap" of 6 Jun made each episode continuous: it changed 2,512 state rows and kept every rotation (max 1e-5°). \|r\| ∈ [2.93, 3.30] now, ≤ π before. Before the unwrap, the rotvec jumped by 2π inside episodes: 106 state rows and 210 action rows (one-off check, 30 Nov). | script, "O1" `\|rotvec\|` line; `meta_from_pkl.json` key `rotvec_unwrap` |
 | **The state and action rotvecs sit on different branches in 8 episodes** (0, 14, 15, 16, 23, 26, 31, 39): the state has rx > 0 throughout (2,357 rows), while every action has rx < 0. So the per-channel q01/q99 of rx and ry span both branches (±2.37). | script, "O1" `episodes whose state rx …` |
-| **The action is a commanded waypoint, not a delta**: absolute EEF targets at 30 Hz. The measured joints follow the commanded joints with a lag of **5 frames ≈ 167 ms**: the mean error is 0.0087 rad at k = 5 against 0.053 at k = 0. | script, "Commanded joints vs measured joints: lag" |
+| **The action is a commanded waypoint, not a delta**: absolute EEF targets at 30 Hz. The measured joints follow the commanded joints with a lag of **5 frames ≈ 167 ms**: the mean error is 0.0087 rad at k = 5 against 0.053 at k = 0. | script, "Commanded joints vs measured joints: lag". **WP 6.1:** 6 frames (200 ms) by the median EEF position error, on both halves of the split (V27) |
 | **The "home" target rows**: in every episode, frame 0 and the last two frames command the joints [0, −π/2, π/2, −π/2, −π/2, 0]: 120 rows. There the EEF action's rotation is 4.0° off FK (rotvec (−2.172, −2.172, 0) against (−2.221, −2.221, 0) at \|r\| = π). This is a conversion artefact at exactly π. The step into the last two rows is up to 94 mm. | script, "O1" home lines; one-off step check (30 Nov) |
 | Gripper: the value is **k/255**: state ∈ {228, 229, 230}/255, i.e. [0.894, 0.902]; action ∈ {228, 229, 230, 255}/255, with 255 in 11,393 of 11,939 rows. **The gripper is closed in every episode**: commanded fully closed, measured 228-230/255. Reading 228-230 as "fingers closed on nothing" is **(check)**. The images agree: closed fingers wrapped in yellow tape. | script, "Units and ranges"; previews |
 | Ranges: EEF position x ∈ [−0.540, −0.324], y ∈ [−0.187, −0.038], z ∈ [0.023, 0.310] m. Joints at frame 0 within ±0.06 rad of home. Measured joint speed ≤ 66°/s (p99 ≤ 34°/s). Commanded 15 Hz step: median 4.8 mm and 0.26°, max 29 mm and 4.6° (home rows excluded). | script, "Units and ranges" |
@@ -83,9 +85,10 @@ Section names below are those of the script's output.
 | **Demos covering each rollout chunk** (32 actions at 15 Hz = 64 frames; chunk k needs frame 64k): **40, 40, 40, 35, 9** for k = 1..5. A rollout lasts 10.7 s; the median demo lasts 9.7 s. | script, "Episodes and split" |
 
 Consequences for the plan:
-- The proposal's 20 fit / 20 calibrate split uses all 40, which includes the 8 eval episodes. The guide (line 415) says not to use the eval scenes' demos (O25).
+- The proposal's 20 fit / 20 calibrate split uses all 40, which includes the 8 eval episodes. The guide (line 415) says not to use the eval scenes' demos (O25). **Decided 1 Dec: 20/20 over all 40, stratified so that each half holds 4 of the 8 eval episodes**; the ids are fixed with a seed and stored (V15, WP 6.1).
+- **The stored split (WP 6.1, `configs/close_twin_split.json`, seed 20261201):** fit 2, 4, 5, 7, 8, 11, 12, 14, 17, 19, 23, 24, 25, 26, 29, 31, 33, 34, 38, 39 (eval 7, 14, 26, 31); calibration 0, 1, 3, 6, 9, 10, 13, 15, 16, 18, 20, 21, 22, 27, 28, 30, 32, 35, 36, 37 (eval 6, 20, 32, 37).
 - If Ctrl-World was trained on all 40 demos, it is in-sample on every replay. The Step 5.2 phase map would then favour it (bias note).
-- M7: calibration on the demos is exchangeable with test rollouts only as far as teleoperated demos resemble policy rollouts. Chunk 5 rests on 9 demos (O26).
+- M7: calibration on the demos is exchangeable with test rollouts only as far as teleoperated demos resemble policy rollouts. Chunk 5 rests on 9 demos (O26). **Decided 1 Dec: per-chunk thresholds for k ≤ 4, chunk 5 pooled with chunk 4.**
 
 ### 2.3 (c) Cameras
 
@@ -124,9 +127,9 @@ Two things to check once the production files arrive:
 |---|---|---|
 | Robot | UR5 (CB series), original UR5 DH fits; TCP 0.18 m along tool z; joint limits unknown (±2π assumed) | §2.1; lab note (`tcp_xyz=(0.0, 0.0, 0.18)`) |
 | Start configuration `q0` | **available for all 40 episodes** from the joint backup (frame 0) | joint backup |
-| Robot base frame | all poses are in the UR base frame B | FK match |
-| Gripper | closed in every episode. **Model unclear**: the lab driver is for Robotiq 2F-85 / Hand-E, while the images show OnRobot branding (a sticker on the arm and lettering on the gripper body; linkage fingers like an RG2 / RG6). No geometry. **(check)** | `ur5_controller/vacuum_gripper.py` docstring; previews |
-| Laptop | a black **Lenovo ThinkPad** with a protruding rear battery at the hinge (T4x0-style; model **(check)**), placed in a red tape outline on the table. No dimensions, no mesh. | previews |
+| Robot base frame | all poses are in the UR base frame B. **Decided 1 Dec: W = B** (V4), so `T_WB` is the identity | FK match |
+| Gripper | closed in every episode. **Robotiq 2F series, most likely a 2F-85** (corrected 1 Dec): the main-camera frames show "ROBOTIQ" on the gripper body and the 2F-series linkage fingers, consistent with the lab driver (Robotiq 2F-85 / Hand-E). MuJoCo Menagerie has `robotiq_2f85`. The OnRobot sticker is on the arm, probably a mount or tool changer **(check)**. The 30 Nov version read OnRobot lettering on the gripper body; that was wrong. Open: 2F-85 or 2F-140, mount thickness (requested 1 Dec, O27) | `ur5_controller/vacuum_gripper.py` docstring; main-camera frames |
+| Laptop | a black **Lenovo ThinkPad, most likely a T430** with the 9-cell battery protruding at the rear (lid logo layout, rear battery, hinge style; you, 1 Dec), placed in a red tape outline on the table. Lenovo PSREF: T430 340.5 × 232.0 × 29.8-29.9 mm; alternative T440p 335 × 229.1 × 27.9-29.95 mm. The battery bulge is not in these numbers and probably tilts the base. Exact model on the bottom label **(check)**. **Decided 1 Dec:** dimensions from the spec sheet plus a fit on the data (next WP), not a measurement (a minor deviation). No mesh. | previews; Lenovo PSREF |
 | Lid angle labels | none | `meta/info.json` features |
 | Success labels | none (`next.done` only marks the last frame) | §2.2 |
 | Table | wooden top; height and pose unknown | previews |
@@ -161,9 +164,9 @@ Status: **available** (the data covers it), **partly**, **missing**, or **n/a**.
 | Step 2 initialiser, validation i-iii | first frames of 4 tasks | partly | frame 0 of every episode × 3 cameras, all four tasks (§2.6); `q0` per laptop episode (joint backup) | intrinsics and extrinsics (or WP 3.3 on real masks); SAM 3 (O12); object models for duck, Push-T, cups |
 | Step 3 same actions, controller, rendering | demos for lag and gains | **available** | commanded vs measured joints at 30 Hz, 40 episodes: lag ≈ 5 frames (§2.1) | the fit itself (WP 3.4, with a wider lag range) |
 | Step 4 V-JEPA, D̃ | real clips for 5.4 | partly | 40 demos × 3 cameras | V-JEPA weights (O11) |
-| Step 5 calibration | demos | partly | demos; split and chunk coverage known (§2.2) | Ctrl-World checkpoint (replay), V-JEPA, the 20/20 decision (O25), chunk 5 (O26) |
+| Step 5 calibration | demos | partly | demos; split and chunk coverage known (§2.2) | Ctrl-World checkpoint (replay), V-JEPA (the split and the chunk-5 rule were decided on 1 Dec, O25, O26) |
 | Step 6 probes, verdicts | A_demo statistics | missing | dataset stats only (not production) | Ctrl-World `stat.json` and policy action stats (O20); Ctrl-World checkpoint (WP 4.1) |
-| Step 7 conformal | calibration scores from demos | partly | demos | Ctrl-World checkpoint and V-JEPA for the scores; chunk-5 rule (O26) |
+| Step 7 conformal | calibration scores from demos | partly | demos | Ctrl-World checkpoint and V-JEPA for the scores (chunk-5 rule decided 1 Dec, O26) |
 | Step 8 trust weights | no | n/a | — | — |
 | Step 9 diagnostics | no for code | partly | — | success classifier (reward model checkpoint) to run it |
 | E0 referee validation | yes | partly | first frames, demos | Ctrl-World checkpoint, V-JEPA, SAM 3, calibration |
@@ -176,7 +179,7 @@ Status: **available** (the data covers it), **partly**, **missing**, or **n/a**.
 | # | Item | Status | Covered by / still needed |
 |---|---|---|---|
 | 1 | Settle `observation.state` | **done** | EEF in the delivered file, joints in the backup (§2.1). Remaining: which version each model saw (O23) |
-| 2 | T2 demo check (V14) | **available**, re-specified | The recorded actions are 7-D absolute waypoints, not 10-D deltas. Build the 10-D actions as the policy does (§2.1, last row), convert them back with `actions_to_eef_targets`, compare with the recorded waypoints, then track with `ActionsToJoints` and compare with the commanded joints and, at lag ≈ 5 frames, with the measured ones. Drop the home rows |
+| 2 | T2 demo check (V14) | **done (WP 6.1, 1 Dec), one threshold failed** | 10-D actions built by the policy dataset's own methods, converted back and tracked. Round trip position max 5.7e-7 m, rotation median 5.6e-6 rad; rotation max 4.5e-3 rad above the 1e-3 threshold (3 targets within 1e-4 rad of π; decision for you, V14). Tracking vs commanded joints: median 9.2e-7 m (set by the recorded waypoints), interpolated frames 0.90 mm. Lag 6 frames. Ctrl-World's rotation conditioning jumps branches in 45 % of the windows (O30) |
 | 3 | Lab geometry, gripper mode, intrinsics | partly | gripper mode fixed-closed (data); dimensions, gripper model and intrinsics missing |
 | 4 | Extrinsics (WP 3.3) | partly | joint angles per frame are known, so a silhouette fit on real masks is possible; needs SAM 3 masks, UR5 meshes, intrinsics (nominal RealSense values as a fallback); the wrist camera needs `T_EC`, not `T_WC` |
 | 5 | T5 on the 40 first frames | partly | frames extracted; SAM 3, intrinsics and extrinsics missing |
@@ -192,9 +195,9 @@ Status: **available** (the data covers it), **partly**, **missing**, or **n/a**.
 | O20 | **blocked** on the production files | — | Ctrl-World `stat.json`, policy action stats; the rx/ry branch issue for a state box (§2.4) |
 | O22 | partly | demo step statistics (§2.1) give the scale: commanded step median 4.8 mm, p99 14 mm at 15 Hz | the A_demo boxes (O20), Ctrl-World for the admissible share |
 | V3 | **blocked** on Ctrl-World `stat.json` | dataset gripper range 0.894-0.902 (state), 0.894-1.0 (action) | the production file |
-| V14 | available, re-specified | current file + joint backup | run it (§3.2, item 2) |
-| G2 | partly | `scripts/inspect_laptop_data.py` checks shapes, units, fps, camera keys, RGB, timestamps and FK on the real data once | the tested checker on a synthetic episode in this layout (now known) |
-| V4 (`T_WB`) | partly | all poses are in the UR base frame | decide W = B, or a table frame |
+| V14 | **done (WP 6.1)**, one threshold failed | current file + joint backup | your decision on the near-π round-trip failure (§3.2, item 2) |
+| G2 | **done (WP 6.1)** except the overlay | `twin.demo_data.check_layout`, tested on a synthetic dataset in this layout; passes on the real data, with ffprobe and the RGB check | a rendered overlay on a real frame (needs the cameras, O28) |
+| V4 (`T_WB`) | **decided 1 Dec: W = B** | all poses are in the UR base frame | — |
 | V5 | **data available** | joint speed ≤ 66°/s; 15 Hz step ≤ 29 mm and 4.6° | the 180°/s, 5 cm and 0.35 rad placeholders are consistent with the demos (none is exceeded) |
 
 ---
@@ -202,6 +205,8 @@ Status: **available** (the data covers it), **partly**, **missing**, or **n/a**.
 ## 4. Questions for Mattia / the AWYI authors
 
 ### 4.1 Missing files (the paths `configs/close.yaml` expects)
+
+**Requested 1 Dec** (O24), together with a confirmation of the base models that `src/rlinf_modified/preflight.py:281-314` requires: B1 Stable Video Diffusion img2vid (`assets.svd_model_path`), B2 CLIP ViT-B/32 (`assets.clip_model_path`), B3 Qwen3-VL-8B-Instruct snapshot `0c351dd01ed87e9c1b53cbc748cba10e6187ff3b` (`cosmos.vlm_processor_path`), and any other weights the policy config refers to. B1-B3 are public downloads; none is on this machine.
 
 | # | File | Expected path (`configs/close.yaml`) | sha256 key | Blocks |
 |---|---|---|---|---|
@@ -213,6 +218,8 @@ Status: **available** (the data covers it), **partly**, **missing**, or **n/a**.
 | F6 | Success classifier (reward model) | `/path/to/workspace/checkpoint/reward_model/outputs/close_laptop_resnet_rm_ep0_4_d405_0_rgb/resnet_rm.pth` | `reward_model_close` | Step 9 "physically inconsistent imagined successes"; E2 imagined success; production runs (`success_classifier.enabled`) |
 
 ### 4.2 For the AWYI authors / the lab
+
+**Sent 1 Dec:** questions 1-7 and 9. Question 8 (depth) was not in your list of what the 1 Dec request covered **(check)**.
 
 1. **Camera intrinsics** of the three cameras: the serials are known (`218622277783`, `819612070593`, `130322272869`), so `pyrealsense2` can print them in minutes. Also: which serial is `d405_0`, `d405_1`, `d435`?
 2. **Training data of each model**: which dataset version (joint, EEF before or after the 6 Jun unwrap) and which episodes Ctrl-World, the policy and the reward model were trained on. Is the policy's 32/8 split the one in `tasks.py`?
@@ -227,4 +234,4 @@ Status: **available** (the data covers it), **partly**, **missing**, or **n/a**.
 ### 4.3 For Mattia
 
 1. **`data_awyi/` is not write-protected**: all 2,591 entries still have write bits (checked 30 Nov, read-only). Nothing here wrote to it, and all access goes through read-only code. If you want the protection you described, run `chmod -R a-w data_awyi` yourself.
-2. Decisions now listed in `open_items_and_deviations.md`: the 20/20 split against the eval episodes (O25), chunk 5 with 9 demos (O26), the gripper model (O27), no camera calibration (O28), `T_WB` (V4).
+2. Decisions listed in `open_items_and_deviations.md`. **Taken 1 Dec:** the 20/20 split, stratified with 4 eval episodes per half (O25); chunk 5 pooled with chunk 4 (O26); W = B (V4); laptop dimensions from the spec sheet plus a fit (O2). **Requested from the lab 1 Dec:** the gripper (O27) and camera calibration (O28); the fallback for O28 is still yours to decide.

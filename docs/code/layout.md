@@ -10,7 +10,7 @@ imagine-to-achieve/
 │   ├── twin/                         the scene twin (package)
 │   │   ├── transforms.py        ●    rotations and 4x4 poses
 │   │   ├── robot.py             ●    UR5 DH table, FK, MJCF generator
-│   │   ├── repo_import.py       ●    loads the repo's eef_pose_adapter.py by path
+│   │   ├── repo_import.py       ●    loads the repo's conversion code by path (and the policy's windows)
 │   │   ├── ik.py                ●    Jacobian, closed-form IK, DLS, path tracking
 │   │   ├── actions.py           ●    action checks, actions -> EEF targets -> joints
 │   │   ├── render.py            ●    off-screen rendering (masks: skeleton)
@@ -22,6 +22,8 @@ imagine-to-achieve/
 │   │   ├── verdict.py           ●    chunk-0 verdicts and the probe weight (WP 1.4)
 │   │   ├── conformal.py         ●    conformal threshold, divergence chunk, g, calibration (WP 1.5)
 │   │   ├── probes.py            ●    chunk-0 probes, null action, admissibility (WP 2.2)
+│   │   ├── demo_data.py         ●    loads and checks the lab's laptop dataset (WP 6.1)
+│   │   ├── demo_check.py        ●    T2 demo check: 10-D round trip, tracking, lag (WP 6.1)
 │   │   └── assets/ur5.xml            generated MJCF, committed
 │   └── rlinf_modified/algorithms/
 │       ├── trust.py             ●    trust-weighted rewards and advantages (WP 1.2)
@@ -31,10 +33,12 @@ imagine-to-achieve/
 │   ├── make_twin_fk_reference.py     writes the FK test fixture
 │   ├── twin_view.py                  interactive MuJoCo viewer
 │   ├── make_code_deps.py             writes the generated part of docs/code/deps.md
-│   └── make_book_figures.py          regenerates four figures of the book (fpo_from_zero)
+│   ├── make_book_figures.py          regenerates four figures of the book (fpo_from_zero)
+│   ├── inspect_laptop_data.py        prints the data inventory's facts (read-only)
+│   └── check_laptop_demos.py         WP 6.1 on the real data -> outputs/wp61/
 ├── tests/
 │   ├── conftest.py                   sets MUJOCO_GL=egl on Linux
-│   ├── test_twin_*.py                12 files, 242 tests
+│   ├── test_twin_*.py                13 files, 268 tests
 │   ├── test_trust_weighting.py       37 tests
 │   ├── test_docs.py                  drift tests for these pages and the book skeleton
 │   └── fixtures/twin_fk_reference_ur5.json
