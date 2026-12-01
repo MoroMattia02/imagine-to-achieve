@@ -63,6 +63,17 @@ Frames (V4) & The world frame is the UR5 base frame ($W=B$), so $T_{WB}$ is the 
 recorded pose is already in $B$. & 1 Dec\\
 Step 1 (O2) & The laptop's dimensions come from the manufacturer's spec sheet (most likely a ThinkPad
 T430) plus a fit on the data, not from a measurement (a minor deviation). & 1 Dec\\
+T2 check (V14) & The round-trip rotation error near $|r|=\pi$ (up to $4.5\times10^{-3}$\,rad, 3 of
+300{,}048 targets) is accepted as a known limitation of production's float32 conversion; the twin
+and Ctrl-World share it bit for bit. Tracking errors are reported per frame type (recorded waypoint,
+interpolated frame, first frame of a chunk), not only as one median. & 1 Dec\\
+Step 1 (O31) & The laptop hinge is not fitted from the robot's path: the fingers slide along the
+lid and the descent starts in the air, so the path shows neither the hinge nor the contact. The hinge
+comes from the calibrated side camera (lid angle per frame, after WP~3.3); until then the laptop's
+dimensions are the spec sheet's, and the closed-lid height is checked against them. & 1 Dec\\
+Method & Every work package that runs on real data starts with a look at 2--3 real episodes before
+its synthetic tests are written, so that the tests do not encode the specification's assumptions.
+& 1 Dec\\
 \bottomrule
 \end{longtable}}
 

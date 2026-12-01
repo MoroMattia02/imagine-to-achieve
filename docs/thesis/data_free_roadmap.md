@@ -411,12 +411,14 @@ This section replaces the order of the §7 checklist. Additions the data showed 
    - compare recorded rotations only by geodesic angle (\|r\| > π occurs);
    - the state rotvec of 8 episodes (0, 14, 15, 16, 23, 26, 31, 39; eval: 14, 26, 31) sits on the other branch from all actions. Check how production seeds Ctrl-World from such a first frame (`_match_axis_angle_branch`, `state_to_ctrl_world_eef_state`) **(check)**, and note it for the A_demo state box (O20, V24).
 4. **§7 item 3, partly: WP 2.3 with `mode="fixed_closed"`.** The gripper is closed in every demo: commanded 255/255, measured 228-230/255. Geometry stays placeholder until the lab answers (O27; laptop: a Lenovo ThinkPad with a rear battery at the hinge, model and dimensions (check)).
+4a. **NEW WP 6.3, laptop placement from the robot's descent onto the lid (done 1 Dec, re-scoped twice).** The spec fitted an arc around the hinge; the fingers slide along the lid and the descent starts in the air, so the path shows neither the hinge nor the contact. Done instead (`twin.lid_descent`, `scripts/laptop_geometry_from_demos.py`): the descent segment, the closed-lid TCP height and position, a consistency check against the T430 thickness, the spread over the episodes and split halves; the side-camera onset as report only. **The hinge fit moves to after WP 3.3:** the lid angle per frame from the calibrated side camera, then a linear fit (O31). Finger-lid friction joins ψ for Step 5.1 (O32).
 5. **NEW WP 6.2, controller model on the real demos** (the real part of WP 3.4, after its synthetic part, ≈ 1 day).
    - Commanded and measured joints exist at 30 Hz for all 40 demos. A plain shift gives a lag of **≈ 5 frames (167 ms)**.
    - **NEW:** widen WP 3.4's synthetic recovery range from 0-2 to 0-10 frames.
    - Fit delay and gains on the fitting half, report on the calibration half.
    - Compare in joint space or with FK of the measured joints. The recorded EEF state differs from the nominal FK by a constant ≈ 1.5 mm / 0.6° (V26).
    - **NEW (check):** the policy's anchor is a measured state while its targets are commands, so each chunk's first delta contains the ≈ 10 mm command-to-state gap.
+   - **NEW (report only, V29):** the tracking residual may grow when the fingers meet the lid, which would mark the contact the path does not show (WP 6.3).
 6. **§7 item 7, partly: G1 inputs.** Frame 0 of every episode and camera is extracted for all four tasks (`laptop_data/other/g1_first_frames/`, 1,470 PNGs). **NEW:**
    - duck, Push-T and cups store only EEF states, so their `q0` comes from IK;
    - cups episodes 50-99 carry a +185 mm tool-Z TCP offset (lab note): use a `_tcp_offset_corrected` variant for any state-based step (check which one the cups models used; the configs point at the raw `nest_four_cups`).
@@ -441,6 +443,8 @@ This section replaces the order of the §7 checklist. Additions the data showed 
 13. **§7 item 8, the cluster smoke run and arm A:** needs F1-F6.
 
 **NEW, housekeeping:** some duck first frames show a lab member; keep extracted frames local (`laptop_data/` is gitignored).
+
+**NEW, method rule (1 Dec, after WP 6.3):** every WP that runs on real data starts with a look at 2-3 real episodes before the synthetic tests are written. In WP 6.3 the synthetic tests encoded the spec's assumptions (a fixed contact point, a hold at the bottom, the push starting where the path starts), passed, and the real data broke all three: the G2 risk ("the tests make their own inputs").
 
 ## 7b. Phase 7: robot preparation for E4 (January)
  

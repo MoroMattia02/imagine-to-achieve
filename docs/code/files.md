@@ -292,7 +292,7 @@ numpy, pyarrow; system `ffprobe`/`ffmpeg` for the optional video checks.
 | `check_layout(data, expected, video=None)` → `LayoutReport` | features and names, three RGB cameras, AV1 30 fps; frame and timestamp grid; cameras aligned and back to back; gripper k/255; positions within reach; \|r\| ≤ 3.31; home rows exactly frame 0 and the last two; joint backup aligned and FK(joint action) = EEF action. With `video`: codec, size, fps and frame count by ffprobe, RGB order and frame index against the lab's PNG of frame 0 |
 | `home_target_mask(data)` | the rows that command the home joints (V25), from the joint backup, else from the EEF position |
 | `rotvec_branches(data)` → `BranchReport` | rows where state and action encode nearby rotations as vectors more than π apart (V24); compared by geodesic angle |
-| `FfmpegVideo` | `VideoTools` with the system ffprobe/ffmpeg: frames selected by decode index (`select=eq(n,N)`), libdav1d |
+| `FfmpegVideo` | `VideoTools` with the system ffprobe/ffmpeg: frames selected by decode index (`select=eq(n,N)`), libdav1d; `iter_gray(path, box)` streams every frame of a file in decode order as a gray crop (one ffmpeg process, nothing held but the current frame; WP 6.3); `decoder=None` lets ffmpeg choose (tests) |
 | `frame_number(t, fps)` | decode index of a video time; raises off the frame grid |
 
 ### `twin.demo_check`
@@ -315,6 +315,24 @@ conversion, tracked by the twin, and compared with the commanded and measured jo
 | `Thresholds`, `THRESHOLDS` | the pass thresholds fixed before the first real run (1 Dec) |
 | `run_demo_check(data, split)` → `DemoCheckReport` | everything above for every episode: per-episode rows, distributions per half, threshold checks |
 
+### `twin.lid_descent`
+
+`src/twin/lid_descent.py` · implemented (WP 6.3) · [API](reference/twin.lid_descent.md)
+
+Laptop placement from the robot's descent onto the lid. The fingers slide along the lid and the
+descent starts in the air, so the TCP path shows neither the hinge nor the contact (O31); the
+hinge comes later from the calibrated side camera (WP 3.3). numpy; system `ffmpeg` for the side
+camera.
+
+| Name | What it does |
+|---|---|
+| `tcp_path(data, e)` → `TcpPath` | FK of the measured joints (joint backup), home rows out: frames, TCP positions, tool z axes in B |
+| `smooth_path(p, width)` | centred moving average, ends padded |
+| `SegmentRule`, `detect_descent(frames, p, tool_z)` → `DescentSegment` | the final descent to the lowest point: back from the last descending frame (≥ 15 mm/s within 45° of straight down) over descending and paused frames; end = first frame within 2 mm of the lowest; `z_closed` (plateau median), `z_lowest` (lowest raw height), horizontal direction, tilt, straightness |
+| `LidAssumptions`, `closed_lid_gap(z, tool_z_z, a)`, `gap_variants(a)` | the consistency check: fingertip height on the closed lid minus `table_z + thickness` (PSREF T430); the table height and tip offset ±1 cm, the thickness range |
+| `region_change(frames, windows)`, `OnsetRule`, `lid_onset(signal)` | side camera, report only: mean change of a fixed region against a reference frame (brightness removed), in one pass over the stream; the first sustained rise above 3 × the baseline |
+| `Criteria`, `run_lid_geometry(data, split, video=None)` → `LidReport` | every episode: descent, closed-lid gaps, camera onset; statistics per split half; the criterion (descent found in ≥ 35 of 40); `to_json()` |
+
 ## Scripts
 
 | Script | What it does |
@@ -325,4 +343,5 @@ conversion, tracked by the twin, and compared with the commanded and measured jo
 | `scripts/make_code_deps.py` | the generated block of [deps.md](deps.md); `--check` fails if it is stale |
 | `scripts/inspect_laptop_data.py` | data onboarding (30 Nov): prints the facts of `docs/thesis/data_inventory.md`; `--frames` extracts first frames and previews (read-only) |
 | `scripts/check_laptop_demos.py` | WP 6.1 on the real data: `check_layout` with ffmpeg, `run_demo_check`, `outputs/wp61/` (report, CSV, four plots); `--write-split` stored the split once |
+| `scripts/laptop_geometry_from_demos.py` | WP 6.3 on the real data: `run_lid_geometry` with the side camera streamed once, `outputs/wp63/` (`geometry.json`, CSV, plots); `--no-video` |
 | `scripts/make_book_figures.py` | four figures of the book's FPO chapter, as PDF, into the folder given (CI: `docs/book/figures`) |

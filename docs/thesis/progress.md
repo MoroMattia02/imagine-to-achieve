@@ -1,10 +1,100 @@
 # Twin progress log
 
-Last updated: 1 Dec 2026 (WP 6.1). Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
+Last updated: 1 Dec 2026 (WP 6.3 closed after run 2). Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
 
 ## Done
 
-**WP 6.1: data checker and T2 demo check on the real data (roadmap §7a items 2-3; G2, V14, V24, V25). Done (1 Dec), with one threshold failed: the round-trip rotation max (decision for you, V14).** One commit, not pushed.
+**WP 6.3: laptop placement from the robot's descent onto the lid (roadmap §7a; O2, O31, O32). Closed (1 Dec) after run 2, as timeboxed: run 1 failed both criteria; run 2 passes the one criterion left (the descent found in 36 of 40). No hinge estimate.** One commit with Step 0, not pushed.
+
+History in one line: the spec fitted an arc around the hinge (fixed contact point); the real paths showed the fingers sliding, so you re-scoped to option 1 (no arc); run 1 failed both criteria; your decisions after run 1 dropped the hinge model and made the camera report only; run 2 closes the WP.
+
+Step 0 recorded your V14 decision (no code). Before writing the tests I looked at the measured TCP paths (FK of the joint backup, home rows out) to check that the contact segment is identifiable, as you asked: the TCP path is not an arc around the hinge, because the fingers slide along the lid (Decisions, the WP 6.3 entry). You chose option 1. The exploration (all 40 episodes, scratch scripts, before any criterion was set):
+- The contact segment is clear in time: after a near-horizontal approach (TCP height about 235-260 mm) the TCP descends from a median 219 mm (145-260) to a lowest point of median 31 mm (24-49), then rises. Taken from the frame of maximum x to the lowest point: 120-255 mm of path, frames 54-247.
+- That descent is close to a straight line: 0.9-8.2 mm RMS from the best line (median about 3 mm), 5-22° from vertical (median 11°). Its direction changes by a median of 7° (p90 15°, max 26°) between the first and last third. With a contact point fixed at 232 mm from the hinge, the same 188 mm drop would sweep about 54° of lid angle and turn the path by about 36°.
+- An unconstrained circle fit gives radii from 55 to 1,176 mm, and centres and axes that scatter by hundreds of mm between episodes: no consistent hinge.
+- The main and side cameras (episodes 0 and 22, frames sampled during the push) show why: the closed fingers touch the lid's top edge when the descent starts and end near the middle of the closed lid. The fingers slide along the lid, so the TCP-to-hinge distance shrinks during the push; the operator's command sets the path, not the hinge.
+- Consequence: the hinge axis, the radius and the start angle cannot be fitted from the TCP path alone. What the path does give: the contact timing, the TCP point at the start of the push (on the open lid, near its top edge by eye), and the TCP height with the lid closed (lid top + finger geometry).
+
+**WP 6.3 re-scoped (you, 1 Dec: option 1).** Pass criteria and assumptions, **fixed on 1 Dec before the first run on the real data** (only the exploration above had looked at the real paths; nothing on the heights already seen):
+
+| Criterion | Value |
+|---|---|
+| Synthetic recovery (`tests/test_twin_lid_push.py`, renamed `test_twin_lid_descent.py` for run 2) | contact start and end within 3 frames, closed TCP height within 0.5 mm, push direction within 1° (noise-free, tool tilted 3°); with 1 mm noise per coordinate: 4 frames, 1 mm, 3°. Model from the true contact points: exact (1e-9). From the detected segment: start lid angle within 1.5°, hinge position along the push within 5 mm, axis within 1° (noise-free); 3°, 8 mm, 3° with noise. Side-camera onset within 0-2 frames of the first lid motion, none from a brightness step |
+| Real data: contact segment found | in ≥ 35 of 40 episodes |
+| Real data: side-camera offset | onset found and within ±10 frames (±0.33 s) of the path's contact start in ≥ 35 of 40 episodes |
+| Everything else (heights, model estimates, spreads) | report only |
+
+Rules and assumptions, also fixed before the run (`twin.lid_push`, renamed `twin.lid_descent` for run 2):
+- **Contact segment:** the TCP path (FK of the measured joints, home rows out) smoothed over 5 frames; velocity over ±3 frames. A frame is *descending* if it moves at ≥ 15 mm/s within 45° of straight down, *paused* below 15 mm/s. The segment ends at the lowest smoothed point and reaches back over descending and paused frames (leading pauses trimmed). Its end is the first frame within 2 mm of the lowest smoothed height; the closed TCP height is the median over that plateau. Found if the drop is ≥ 50 mm over ≥ 10 frames.
+- **Push direction:** the horizontal part of the TCP chord from contact start to end, between 5-frame means (the first 5 frames of the segment, 5 frames centred on its end); the hinge axis is horizontal and perpendicular to it (your rule).
+- **Model (labelled as a model estimate, not a measurement):** the lid's outer surface turns about the hinge axis; the push starts at its top edge; hinge-to-edge length = PSREF depth 232.0 mm; closed thickness 29.85 mm (PSREF 29.8-29.9); hinge axis 20 mm above the table (base thickness, assumed (check)); table top at z = 0 in B (the robot base stands on the table top without a plate, assumed (check), O2); TCP at the fingertips (tip offset 0; the lab note gives only the 0.18 m setting (check)). Sensitivity: depth, hinge height, table height and tip offset each ±1 cm; plus the start taken at the side-camera onset.
+- **Side camera:** `d405_1`, region x 200-360, y 220-340 px (the lower half of the open lid, away from the top edge where the gripper arrives and from the background where people walk). The video is streamed once (system ffmpeg, gray crop, one number per frame kept): mean absolute change against a reference frame 30 frames before the path's contact start, brightness mean removed. Threshold = max(3 × the largest change of the 10 frames after the reference, 2 gray levels); onset = first frame above it for 3 frames.
+- **Plots** (fixed): episodes 0 (calibration), 2 (fit), 7 (fit, eval).
+- **Changed before the real run, after the first synthetic test run** (the criteria above unchanged):
+  - the push direction first joined two single frames; with 1 mm noise it was 3.7° off (criterion 3°). It now joins 5-frame means;
+  - my first synthetic push drove the lid angle linearly from 65°, so its first frames moved mostly sideways along the arc and the 45° rule found the start 9 frames late. The default synthetic push is now operator-driven, as the cameras show for the lab data: the fingertip moves on a straight line from the lid's top edge to its end point on the closed lid, and the lid follows. The lid-driven push stays as a test of the rule's known limit (a shallow start is cut where the descent steepens; the side camera measures it);
+  - two test assumptions of mine were wrong: the end-to-end camera offset ignored that the path start may be off by up to 3 frames, and a flat path is rejected as "no descending frame", not by the drop rule (a separate 3 cm dip now tests that).
+
+Tests: written first, collection **failed** (`ImportError: cannot import name 'lid_push'`); now **38 passed**; twin subset **306 passed** (268 + 38); ruff clean. Sensitivity check (each break reverted): 10 breaks; three were first **missed** (the tip-offset sign, the camera offset's sign, leading pauses kept) and now each has its own test (a 1 cm tip offset, an episode with 3 cm of descent in the air, a pause before the push). A stale-bytecode effect first made the check look better than it was (a restored file with the same size and second kept its compiled break); the check now runs without bytecode.
+
+**First real run (1 Dec), `scripts/laptop_geometry_from_demos.py`, 5 s, exit 1. Both criteria FAILED; reported, nothing changed:**
+
+| Criterion | Result |
+|---|---|
+| Contact segment found in ≥ 35 of 40 | **11 of 40: FAILED.** 28 episodes: "no descending frame before the lowest point"; episode 2: drop 45 mm < 50 mm |
+| Side-camera onset within ±10 frames of the path start in ≥ 35 of 40 | **0 of 40: FAILED.** On the 11 found: onset 17-86 frames after the path start, median 65 (2.2 s) |
+
+Diagnosis after the run (episodes 0, 4, 6, 22; no rule changed):
+- **The bottom of the push is a sharp V, without a dwell.** The TCP reaches its lowest point and rises at once. There the ±3-frame velocity points sideways or up (76-124° from vertical, 22-29 mm/s), so those frames are neither descending nor paused and the backward walk stops at the lowest point. My synthetic push always dwelt 20 frames on the closed lid, so the tests never saw this: a design error of mine, not a property of the data.
+- **The descent starts in the air.** Side camera, episode 4: at frame 75 (the path's start, TCP 248 mm) the gripper is above the lid; it reaches the lid's top edge at about frame 120-125 (TCP about 190 mm); the lid has visibly moved by frame 140. The TCP path shows no kink at contact (the height falls almost linearly from frame 80 to 215). So the path's push start is not the contact, and the model's "push starts at the top edge" does not hold at the path start (episode 3 even starts above the lid's reach).
+- **My camera region lags the lid.** It covers the lower half of the lid, which is uniformly dark, so it changes little until the lid has turned: the onset in episode 4 (frame 142) is about 15-20 frames after the contact seen by eye.
+- On the 11 episodes found (not representative): closed TCP height median 31.1 mm (26.3-38.8); closed-lid gap +1.3 mm median under the stated assumptions; push 10° from vertical, 3.0 mm RMS from a straight line. The model numbers rest on a start point in the air and are not meaningful.
+
+Outputs of run 1 were overwritten by run 2 (run 1's console output is kept in this entry).
+
+**Changes for run 2, your decisions after run 1 (recorded here before run 2):**
+- **End rule:** the segment now reaches back from the *last descending frame before the lowest point*, not from the lowest point. A synthetic close without a hold at the bottom (the lab data's V) was added first and **failed** under the run-1 rule ("no descending frame before the lowest point", the real data's reason).
+- **Name:** the path cannot show contact, so the segment is the **descent segment** in code, outputs and docs. The module was renamed `twin.lid_push` → `twin.lid_descent` (`detect_descent`, `DescentSegment`, `tests/test_twin_lid_descent.py`; plots `descent_ep*.png`).
+- **Dropped:** the start lid angle and the hinge estimate (and their ±1 cm sensitivity). Kept: descent start and end points, the closed-lid TCP height and position, the consistency check against the T430 thickness, the spread over episodes and split halves.
+- **Side camera:** report only. The criterion is now only "descent found in ≥ 35 of 40" (unchanged).
+- **Closed-lid height:** on a V-shaped bottom the plateau median (`z_closed`, as fixed) sits up to the 2 mm band high, since the plateau takes in both sides of the V (seen on the new synthetic test: +1.7 to +2.4 mm, also +2.3 mm without noise). Added `z_lowest`, the lowest raw TCP height on the plateau (exact on noise-free joints), and the closed-lid check uses it; both are reported. The check's sensitivity is now: table height ±1 cm, tip offset ±1 cm, thickness 29.8 / 29.9 mm.
+- Tests: 24 (the hinge-model tests removed, the V test added). Sensitivity check: 10 breaks, all caught, including the run-1 end rule; the control (a change with the same behaviour) is not caught.
+
+**Run 2 (1 Dec), the last run, `scripts/laptop_geometry_from_demos.py`, 5 s, exit 0:**
+
+| Criterion | Result |
+|---|---|
+| Descent found in ≥ 35 of 40 | **36 of 40: passes.** Not found: episode 2 (drop 45 mm < 50 mm); episodes 7, 9, 34 (drops of 8-11 mm: the backward walk stopped part-way down, at a frame moving more than 45° from vertical) |
+| Side camera (report only) | onset in all 36; onset − descent start: median 56 frames (1.9 s), range −6 to 86; 33 of 36 above 38 frames |
+
+Measured on the 36 episodes (mm, B frame; fit half n = 17, calibration half n = 19):
+
+| Quantity | Median | Spread | Fit / calibration median |
+|---|---|---|---|
+| Lowest TCP height, lid closed (`z_lowest`) | 30.9 | 23.6-49.1, std 5.8 | 31.3 / 30.0 |
+| Plateau median height (`z_closed`) | 31.6 | 24.1-49.8 | 32.1 / 30.8 |
+| **Closed-lid gap**, fingertip − (table + T430 thickness) | **+1.0** | −6.2 to +19.3 | +1.4 / +0.1 |
+| TCP with the lid closed, x / y | −400 / −82 | std 27 / 16; range 102 / 72 | −394 / −83; −403 / −78 |
+| Descent start x / y / z | −366 / −92 / 238 | std 21 / 19 / 31 | |
+| Drop; duration | 204; 3.5 s | 87-231; 1.4-5.2 s | |
+| From vertical; RMS from a straight line | 9.7°; 2.9 | 1.3-19°; 1.4-5.7 | |
+| Horizontal direction (yaw) | circular mean 159° | circular std 15° (fit 13°, calibration 17°) | |
+
+Reading the numbers:
+- **Closed-lid check (consistency, not a measurement):** with the table top at z = 0 in B (robot base on the table, no plate) and the TCP at the fingertips, the fingertip on the closed lid sits 1.0 mm (median) above the T430's 29.85 mm. Each assumption moves the gap 1:1: ±1 cm of table height or tip offset gives ∓10 mm; the PSREF thickness range only ±0.05 mm. So the median is consistent with the assumptions, and also with any combination of table height and tip offset that sums to about +1 mm (they cannot be separated from this check). Five episodes sit above 38 mm (0: 41.4, 1: 39.3, 6: 49.1, 19: 38.9, 21: 39.3): the lowest point is not always on a fully closed, flat lid (pressed at the raised rear? the battery tilt? (check)).
+- **Placement variability (upper bound):** the closed-lid TCP point varies by std 27 mm in x and 16 mm in y. That mixes where the laptop stood with where on the lid the fingers ended, so the laptop's own placement varies by less (check with the camera, WP 3.3).
+- **The descent start is not one physical event.** In most episodes it is the start of the descent through the air (TCP about 238 mm); in some it is a sideways jog part-way down (episode 0: 148 mm, frame 150, where the walk back stopped). Episode 0's camera onset is 4 frames later, so that jog may be the contact, but the data cannot confirm it.
+- **Side camera (report only):** the gap reflects mostly the descent through the air (1.5-2 s), plus the region's lag: it covers the lid's uniformly dark lower half, which changes little until the lid has turned (about 15-20 frames late in episode 4 by eye).
+- **Known reporting issue, not fixed (timebox):** `geometry.json`'s statistics of `descent_yaw_deg` are linear and wrap at ±180° (mean 137°, std 82° are artefacts). The circular values above were computed from `episodes.csv` after the run. Two episodes (22, 25) have a horizontal shift below 10 mm, so their direction is noisy.
+- Plots: `outputs/wp63/descent_ep000.png` (episodes 2 and 7, fixed before run 1, were not found), `placement_top_view.png`, `camera_offsets.png`; `geometry.json`, `episodes.csv`.
+
+Final checks (1 Dec, after run 2): `tests/test_twin_lid_descent.py` **24 passed**; twin subset **292 passed** (268 + 24); docs **24 passed**; `mkdocs build --strict` no warning; `make_code_deps.py --check` up to date; book 82 pages, no error or undefined reference, the same 10 box warnings as before; `ruff check` and `ruff format --check` clean on the new and changed files.
+
+Docs: `docs/code/` (`files.md`, `flows.md`, `types.md`, `layout.md`, `testing.md`, `deps.md`, API page `twin.lid_descent`), `mkdocs.yml`; `open_items_and_deviations.md` (O2, new O31, O32, V29, G2, the WP 6.3 table); `data_inventory.md` (§2.7 table); roadmap §7a (WP 6.3, the rule below); book chapters 04 and 06.
+
+**Lesson for the method (you, 1 Dec).** The synthetic tests encoded the same assumptions as the spec: a fixed contact point (first the arc), a hold at the bottom, and "the push starts where the path starts". So they passed while the real data broke all three. This is the G2 risk named in the 26 Nov review ("the tests make their own inputs"). **From now on, every WP that runs on real data starts with a look at 2-3 real episodes before the synthetic tests are written** (roadmap §7a).
+
+**WP 6.1: data checker and T2 demo check on the real data (roadmap §7a items 2-3; G2, V14, V24, V25). Done (1 Dec), with one threshold failed: the round-trip rotation max (V14; decided 1 Dec: accepted as production's float32 limit near π, see Decisions).** Committed as `86edbd9`.
 
 Step 0 (no code), recorded in `open_items_and_deviations.md` and `data_inventory.md`:
 - the gripper is a Robotiq 2F series, most likely a 2F-85 (O27, corrected: my 30 Nov reading of OnRobot lettering on the gripper body was wrong; the OnRobot sticker is on the arm);
@@ -275,6 +365,9 @@ Acceptance (1 mm / 0.1 deg): met by a wide margin; the solver tolerance is 1e-6.
 
 ## Decisions and why
 
+- **WP 6.3 (1 Dec), yours:** option 1 (no arc fit: the fingers slide); after run 1: the end rule fixed as proposed, the segment called the "descent segment", the start lid angle and the hinge estimate dropped (the hinge from the calibrated side camera, WP 3.3), the side camera report only, the WP closed after run 2 whatever the outcome; the method rule: every WP on real data starts with a look at 2-3 real episodes before the synthetic tests.
+- **WP 6.3, mine (review):** the side-camera region (lower half of the lid) and the onset rule (fixed before run 1; the region lags); the horizontal direction between 5-frame means (before run 1); the operator-driven synthetic close (before run 1); `z_lowest` for the closed-lid check, with `z_closed` reported (before run 2); the table at z = 0 in B, the TCP at the fingertips, the thickness 29.85 mm as the check's assumptions; the whole side video streamed once (4.7 s) instead of sampling frames, keeping one number per frame.
+- **WP 6.3 Step 0 (1 Dec), yours (V14):** (a) the round-trip rotation failure of WP 6.1 (4.5e-3 rad, 3 targets within 1e-4 rad of π) is accepted as production's float32 limit near π: the twin and Ctrl-World share it bit for bit, and the thesis states it as a known limitation (book chapter 04). The threshold is not changed; it stays failed. From now on tracking errors are reported per frame type (recorded waypoint, interpolated frame, first frame of a chunk), not only as the overall median.
 - **WP 6.1 (1 Dec), yours:** the 20/20 split over all 40 demos, stratified with 4 eval episodes per half (O25 (a)); chunk 5 pooled with chunk 4 (O26 (a)); W = B (V4); the laptop's dimensions from the spec sheet plus a fit, not a measurement (O2, a minor deviation); the thresholds' proposal (10-D → waypoints to float32 precision; tracking median < 1 mm).
 - **WP 6.1, mine (review):**
   - the policy's window methods are compiled from the vendored source, so that no `lerobot` is needed;
@@ -382,10 +475,20 @@ Acceptance (1 mm / 0.1 deg): met by a wide margin; the solver tolerance is 1e-6.
 
 ## In progress
 
-Nothing half-done. WP 6.1 is closed with one failed threshold, which is a decision for you (V14). Phase 1 (WP 1.1 to WP 1.5), WP D.1, D.2 and WP 2.2 are closed (WP 2.2 committed as `ebdfe82`); the WP 1.1 Windows checks are listed under open problems. The data onboarding (`9d6bfcc`) and WP 6.1 are separate commits, not pushed. The first CI run after the push of D.1 and D.2 was not visible from here (`gh` is not installed): check it in the Actions tab (O15, V18, V19).
+Nothing half-done. WP 6.3 is closed (run 2 passes its criterion; run 1's failures stay on record).
+
+WP 6.1 is closed with one failed threshold, accepted on 1 Dec (V14). Phase 1 (WP 1.1 to WP 1.5), WP D.1, D.2 and WP 2.2 are closed (WP 2.2 committed as `ebdfe82`); the WP 1.1 Windows checks are listed under open problems. The data onboarding (`9d6bfcc`) and WP 6.1 (`86edbd9`) are pushed. The first CI run after the push of D.1 and D.2 was not visible from here (`gh` is not installed): check it in the Actions tab (O15, V18, V19).
 
 ## Open problems
 
+- **WP 6.3 (1 Dec, closed), open problems:**
+  - **The hinge is not measured** (O31): it needs the lid angle per frame from the calibrated side camera (WP 3.3, after O28). Until then the twin's laptop uses the PSREF dimensions (O2).
+  - **The closed-lid check cannot separate the table height from the TCP-to-fingertip offset** (both move the gap 1:1). The table height is requested from the lab (O2); the fingertip offset needs the 2F-85 drawing and the mount (O27).
+  - **Five closed-lid heights above 38 mm** (episodes 0, 1, 6, 19, 21; max 49 mm): why the lowest point is not on a flat closed lid is open (check by eye in the side camera).
+  - **The descent start mixes two events** (the start through the air, or a sideways jog part-way down); four episodes not found (2, 7, 9, 34).
+  - **`geometry.json`'s yaw statistics wrap at ±180°** (linear mean and std; use the circular values in the WP 6.3 entry). Not fixed (timebox).
+  - **Report-only idea for WP 6.2 (V29):** the fitted controller's tracking residual may grow when the fingers meet the lid, which would mark the contact the path does not show (check).
+  - **Finger-lid friction** (taped fingers) is a candidate parameter of ψ for Step 5.1, next to hinge friction and damping (O32).
 - **Data onboarding (30 Nov), open problems** (details in `open_items_and_deviations.md`):
   - **The six production files are missing** (O24; paths and what each blocks: `data_inventory.md` §4.1). Blocked: WP 4.1, V3, O20, O22, T6 and Step 5 replays, the cluster smoke run.
   - **No camera calibration** (O28): ask the lab to read the intrinsics from the serials; extrinsics and the wrist `T_EC` may have to come from WP 3.3.
@@ -393,8 +496,8 @@ Nothing half-done. WP 6.1 is closed with one failed threshold, which is a decisi
   - **Requested from the lab on 1 Dec:** the six files and the base models (O24), calibration (O28), the gripper (O27: Robotiq 2F-85 or 2F-140, mount), the laptop (O2: T430?), joint limits and table height, training data (O23), the EEF-state offset (V26), timing (V28).
   - **Checks for WP 6.1:** done on 1 Dec (V24, V25, V27 measured; V26 stays with the lab).
 - **WP 6.1 (1 Dec), open problems:**
-  - **The round-trip rotation max failed** (4.5e-3 rad > 1e-3; 3 targets within 1e-4 rad of π): accept it as production's float32 limit near π, or not (V14, decision for you).
-  - **The tracking threshold is weak:** the median over all frames is set by the recorded waypoints. On the interpolated frames it is 0.90 mm (V14).
+  - **The round-trip rotation max failed** (4.5e-3 rad > 1e-3; 3 targets within 1e-4 rad of π): **accepted on 1 Dec** as production's float32 limit near π (V14 (a)).
+  - **The tracking threshold is weak:** the median over all frames is set by the recorded waypoints. On the interpolated frames it is 0.90 mm. **Decided 1 Dec:** tracking errors are reported per frame type from now on (V14).
   - **Ctrl-World's rotation conditioning jumps between branches** in 45 % of the policy windows, and 24 % of its targets sit on the other branch from the dataset (new O30). Whether this is off-distribution depends on what Ctrl-World was trained on (O23); F5's rx range will show it.
   - 80 of the policy's 9,379 windows end on a home target (V25). Whether the policy trained on them depends on the production config (F2) (check).
   - The window tolerance and stride are the dataset class's defaults (check against F2).
@@ -456,7 +559,12 @@ Nothing half-done. WP 6.1 is closed with one failed threshold, which is a decisi
 
 ## Exact next step
 
-**After WP 6.1 (1 Dec):**
+**After WP 6.3 (1 Dec):**
+1. You: review and push the WP 6.3 commit (Step 0 included).
+2. Next WP (CPU): **WP 2.3** with `mode="fixed_closed"`: the laptop from the T430 spec sheet (the hinge position stays a placeholder until WP 3.3, O31), the Robotiq 2F-85 (MuJoCo Menagerie `robotiq_2f85` is a download: ask first), finger-lid friction in ψ (O32). Start with a look at 2-3 real episodes (the new rule). Then **WP 3.4 + WP 6.2** (lag range 0-10 frames from the fitted 6; V29 as report only).
+3. On arrival of the lab answers: the table height and the gripper mount settle the closed-lid check (O2, O27); calibration (O28) unblocks WP 3.3 and the hinge (O31).
+
+**After WP 6.1 (1 Dec)** (item 1 done: pushed, and V14 decided on 1 Dec):
 1. You: review and push `9d6bfcc` (data onboarding) and the WP 6.1 commit. Decide V14: accept the round-trip failure near π as production's float32 limit, or not; and whether to re-specify the tracking threshold on the interpolated frames.
 2. Next WP (CPU): **WP 2.3** with `mode="fixed_closed"`. The gripper from the Robotiq 2F-85 model (MuJoCo Menagerie `robotiq_2f85` is a download: ask first), the laptop from the T430 spec sheet, then a fit on the data. After that, **WP 3.4 + WP 6.2**: lag range 0-10 frames, starting from the fitted 6.
 3. On arrival of F3-F5: `python scripts/inspect_laptop_data.py` (FOUND and sha256), then V3, V23, O20, O22 and O30 (F5's rx range), then WP 4.1.

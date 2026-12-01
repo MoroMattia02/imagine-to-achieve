@@ -206,6 +206,23 @@ flowchart TD
     le --> rep
 ```
 
+## Laptop placement from the descent (WP 6.3)
+
+`scripts/laptop_geometry_from_demos.py` runs `run_lid_geometry` on every episode. The path gives
+the descent and the closed-lid height; the side camera (report only) is read in one pass.
+
+```mermaid
+flowchart TD
+    ld["demo_data.load_demo_data(root)<br/>joint backup → measured joints"]
+    tp["tcp_path(data, e)<br/>robot.fk, home rows out"]
+    dd["detect_descent(frames, p, tool_z)<br/>→ DescentSegment"]
+    gap["closed_lid_gap(z_lowest, tool z, a)<br/>for each gap_variants(a)"]
+    cam["FfmpegVideo.iter_gray(d405_1, LID_BOX)<br/>→ region_change → lid_onset"]
+    rep["LidReport<br/>per episode, statistics per half, criterion"]
+    ld --> tp --> dd --> gap --> rep
+    dd --> cam --> rep
+```
+
 ## The FK reference fixture
 
 `make_twin_fk_reference.main()` calls `load_eef_pose_adapter()` and the repo's

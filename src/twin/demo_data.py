@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+from collections.abc import Iterator
 from dataclasses import dataclass, field
 from fractions import Fraction
 from pathlib import Path
@@ -257,11 +258,16 @@ class FfmpegVideo:
     """``VideoTools`` with the system ffprobe/ffmpeg (AV1 through libdav1d).
 
     ``read_frame`` selects by decode index (``select=eq(n,N)``), never by time seeking, and
-    returns an ``(H, W, 3)`` float64 RGB array.
+    returns an ``(H, W, 3)`` float64 RGB array. ``iter_gray`` streams every frame of a file in
+    decode order as a gray crop (WP 6.3), so a whole video is read once without holding it in
+    memory. ``decoder=None`` lets ffmpeg choose the decoder (tests with a non-AV1 file).
     """
 
-    def __init__(self, decoder: str = "libdav1d"):
+    def __init__(self, decoder: str | None = "libdav1d"):
         self.decoder = decoder
+
+    def _decoder_args(self) -> list[str]:
+        return ["-c:v", self.decoder] if self.decoder else []
 
     def probe(self, path: Path) -> dict:
         out = subprocess.run(
@@ -296,8 +302,7 @@ class FfmpegVideo:
                 "-nostdin",
                 "-v",
                 "error",
-                "-c:v",
-                self.decoder,
+                *self._decoder_args(),
                 "-i",
                 str(path),
                 "-vf",
@@ -340,6 +345,42 @@ class FfmpegVideo:
             capture_output=True,
         )
         return np.frombuffer(res.stdout, np.uint8).reshape(h, w, 3).astype(np.float64)
+
+    def iter_gray(self, path: Path, box: tuple[int, int, int, int]) -> Iterator[np.ndarray]:
+        """Every frame of ``path`` in decode order, as a uint8 gray crop ``(y1 - y0, x1 - x0)``.
+
+        ``box = (x0, y0, x1, y1)`` in pixels. One ffmpeg process (``crop``, ``format=gray``,
+        ``-vsync 0``: no frame dropped or duplicated), read from a pipe one frame at a time; the
+        n-th array is decode index n. Stopping early kills the process.
+        """
+        x0, y0, x1, y1 = (int(v) for v in box)
+        w, h = x1 - x0, y1 - y0
+        if w <= 0 or h <= 0:
+            raise ValueError(f"empty crop box {box}")
+        cmd = ["ffmpeg", "-nostdin", "-v", "error", *self._decoder_args(), "-i", str(path)]
+        cmd += ["-vf", f"crop={w}:{h}:{x0}:{y0},format=gray", "-vsync", "0"]
+        cmd += ["-f", "rawvideo", "-pix_fmt", "gray", "-"]
+        proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        size = w * h
+        finished = False
+        try:
+            while True:
+                buf = proc.stdout.read(size)
+                if not buf:
+                    break
+                if len(buf) != size:
+                    raise RuntimeError(f"{path}: truncated frame ({len(buf)} of {size} bytes)")
+                yield np.frombuffer(buf, np.uint8).reshape(h, w)
+            finished = True
+        finally:
+            proc.stdout.close()
+            if not finished:
+                proc.kill()
+            err = proc.stderr.read().decode(errors="replace")
+            proc.stderr.close()
+            code = proc.wait()
+        if code != 0:
+            raise RuntimeError(f"ffmpeg failed on {path} ({code}): {err.strip()}")
 
     @staticmethod
     def version() -> str:

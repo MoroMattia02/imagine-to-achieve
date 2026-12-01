@@ -2,7 +2,7 @@
 
 What arrived in `data_awyi/` on 30 Nov 2026, what it says about the laptop-closing task, and what it unblocks in the plan. Data onboarding only: no WP was implemented. Branch `twin`.
 
-**Updated 1 Dec 2026 (WP 6.1, Step 0):** the gripper and laptop facts in §2.5 (gripper corrected: Robotiq, not OnRobot); your decisions on the split (O25), chunk 5 (O26) and the world frame (V4, W = B); the request sent to the lab on 1 Dec (§4). **WP 6.1** then checked the layout with a tested checker (`twin.demo_data.check_layout`: every check passes) and ran the T2 demo check (`scripts/check_laptop_demos.py`; results in `progress.md`): §2.1 lag, §2.2 split, §3.2 item 2 and §3.3.
+**Updated 1 Dec 2026 (WP 6.1, Step 0):** the gripper and laptop facts in §2.5 (gripper corrected: Robotiq, not OnRobot); your decisions on the split (O25), chunk 5 (O26) and the world frame (V4, W = B); the request sent to the lab on 1 Dec (§4). **WP 6.1** then checked the layout with a tested checker (`twin.demo_data.check_layout`: every check passes) and ran the T2 demo check (`scripts/check_laptop_demos.py`; results in `progress.md`): §2.1 lag, §2.2 split, §3.2 item 2 and §3.3. Later on 1 Dec, WP 6.3 Step 0: your V14 decision (§3.2 item 2, §3.3). **WP 6.3** then measured the laptop placement from the robot's descent onto the lid (§2.7; `scripts/laptop_geometry_from_demos.py`): no hinge from the path (O31).
 
 - **Reproduce:** `python scripts/inspect_laptop_data.py` prints every fact in §2 (CPU, about 10 s); `--frames` also writes the first frames and previews (§2.6). The script is read-only and is not the G2 data checker.
 - **Local layout:** `laptop_data/` (gitignored) holds symlinks into `data_awyi/` and the extracted frames; `laptop_data/MANIFEST.md` lists the source, size, method and sha256 of each item.
@@ -129,7 +129,7 @@ Two things to check once the production files arrive:
 | Start configuration `q0` | **available for all 40 episodes** from the joint backup (frame 0) | joint backup |
 | Robot base frame | all poses are in the UR base frame B. **Decided 1 Dec: W = B** (V4), so `T_WB` is the identity | FK match |
 | Gripper | closed in every episode. **Robotiq 2F series, most likely a 2F-85** (corrected 1 Dec): the main-camera frames show "ROBOTIQ" on the gripper body and the 2F-series linkage fingers, consistent with the lab driver (Robotiq 2F-85 / Hand-E). MuJoCo Menagerie has `robotiq_2f85`. The OnRobot sticker is on the arm, probably a mount or tool changer **(check)**. The 30 Nov version read OnRobot lettering on the gripper body; that was wrong. Open: 2F-85 or 2F-140, mount thickness (requested 1 Dec, O27) | `ur5_controller/vacuum_gripper.py` docstring; main-camera frames |
-| Laptop | a black **Lenovo ThinkPad, most likely a T430** with the 9-cell battery protruding at the rear (lid logo layout, rear battery, hinge style; you, 1 Dec), placed in a red tape outline on the table. Lenovo PSREF: T430 340.5 × 232.0 × 29.8-29.9 mm; alternative T440p 335 × 229.1 × 27.9-29.95 mm. The battery bulge is not in these numbers and probably tilts the base. Exact model on the bottom label **(check)**. **Decided 1 Dec:** dimensions from the spec sheet plus a fit on the data (next WP), not a measurement (a minor deviation). No mesh. | previews; Lenovo PSREF |
+| Laptop | a black **Lenovo ThinkPad, most likely a T430** with the 9-cell battery protruding at the rear (lid logo layout, rear battery, hinge style; you, 1 Dec), placed in a red tape outline on the table. Lenovo PSREF: T430 340.5 × 232.0 × 29.8-29.9 mm; alternative T440p 335 × 229.1 × 27.9-29.95 mm. The battery bulge is not in these numbers and probably tilts the base. Exact model on the bottom label **(check)**. **Decided 1 Dec:** dimensions from the spec sheet plus a fit on the data (next WP), not a measurement (a minor deviation). No mesh. **WP 6.3:** the path gives no hinge (the fingers slide, the descent starts in the air; O31); the closed-lid height is consistent with the T430 thickness under stated assumptions (§2.7). | previews; Lenovo PSREF |
 | Lid angle labels | none | `meta/info.json` features |
 | Success labels | none (`next.done` only marks the last frame) | §2.2 |
 | Table | wooden top; height and pose unknown | previews |
@@ -150,6 +150,22 @@ Written by `python scripts/inspect_laptop_data.py --frames` to `laptop_data/othe
 
 For every extracted frame, the pts equals the expected video time `from_timestamp + timestamp(frame 0)` exactly (max \|difference\| 0.000 ms over all 1,470). By eye, the contact sheet shows the lid being pushed shut by the closed fingers. The duck frames show a red and an orange duck in their colours, a second RGB check. Some duck frames show a lab member in the background; keep the frames local.
 
+### 2.7 (g) Laptop placement from the descent onto the lid (WP 6.3, 1 Dec)
+
+`scripts/laptop_geometry_from_demos.py` (run 2; run 1 failed, `progress.md`). TCP = FK of the measured joints (joint backup), home rows out; frame B; mm. 36 of the 40 episodes have a descent segment (not 2, 7, 9, 34). Fit half n = 17, calibration half n = 19.
+
+| Quantity | All: median (spread) | Fit / calibration median | What it is |
+|---|---|---|---|
+| Lowest TCP height, lid closed | 30.9 (23.6-49.1, std 5.8) | 31.3 / 30.0 | measured; above 38 mm in episodes 0, 1, 6, 19, 21 (check) |
+| Closed-lid gap: fingertip − (table + 29.85 mm) | +1.0 (−6.2 to +19.3) | +1.4 / +0.1 | consistency check under assumptions: table top at z = 0 in B, TCP at the fingertips; ±1 cm of either moves it ∓10 mm |
+| TCP with the lid closed, x / y | −400 / −82 (std 27 / 16) | −394, −83 / −403, −78 | upper bound on the placement variability (includes where on the lid the fingers ended) |
+| Descent start x / y / z | −366 / −92 / 238 (std 21 / 19 / 31) | | in the air in most episodes, not the contact |
+| Descent: drop, duration, from vertical, RMS from a line | 204 mm, 3.5 s, 9.7°, 2.9 mm | | near straight and steep |
+| Horizontal direction (yaw) | circular mean 159°, circular std 15° | 13° / 17° (circular std) | the operator's direction, not the laptop's |
+| Side camera d405_1: onset − descent start | 56 frames (−6 to 86) | 57 / 55 | report only: mostly the descent through the air, plus a lagging region |
+
+**What this data cannot give:** the hinge axis, the lid angle and the moment of contact. The hinge comes from the calibrated side camera (WP 3.3, O31); the laptop's dimensions stay the PSREF T430's (O2).
+
 ---
 
 ## 3. Data → plan
@@ -160,7 +176,7 @@ Status: **available** (the data covers it), **partly**, **missing**, or **n/a**.
 
 | Proposal item | Needs | Status | Covered by | Still needed |
 |---|---|---|---|---|
-| Step 1 general twin | dimensions, gripper | partly | robot = UR5 + TCP 0.18 m (§2.1); gripper closed throughout → `mode="fixed_closed"` | laptop dimensions and hinge position; gripper model and finger geometry; table height |
+| Step 1 general twin | dimensions, gripper | partly | robot = UR5 + TCP 0.18 m (§2.1); gripper closed throughout → `mode="fixed_closed"`; laptop dimensions from the PSREF T430 (O2); closed-lid height consistent with them (§2.7) | hinge position (WP 3.3, O31); gripper model and finger geometry; table height |
 | Step 2 initialiser, validation i-iii | first frames of 4 tasks | partly | frame 0 of every episode × 3 cameras, all four tasks (§2.6); `q0` per laptop episode (joint backup) | intrinsics and extrinsics (or WP 3.3 on real masks); SAM 3 (O12); object models for duck, Push-T, cups |
 | Step 3 same actions, controller, rendering | demos for lag and gains | **available** | commanded vs measured joints at 30 Hz, 40 episodes: lag ≈ 5 frames (§2.1) | the fit itself (WP 3.4, with a wider lag range) |
 | Step 4 V-JEPA, D̃ | real clips for 5.4 | partly | 40 demos × 3 cameras | V-JEPA weights (O11) |
@@ -179,7 +195,7 @@ Status: **available** (the data covers it), **partly**, **missing**, or **n/a**.
 | # | Item | Status | Covered by / still needed |
 |---|---|---|---|
 | 1 | Settle `observation.state` | **done** | EEF in the delivered file, joints in the backup (§2.1). Remaining: which version each model saw (O23) |
-| 2 | T2 demo check (V14) | **done (WP 6.1, 1 Dec), one threshold failed** | 10-D actions built by the policy dataset's own methods, converted back and tracked. Round trip position max 5.7e-7 m, rotation median 5.6e-6 rad; rotation max 4.5e-3 rad above the 1e-3 threshold (3 targets within 1e-4 rad of π; decision for you, V14). Tracking vs commanded joints: median 9.2e-7 m (set by the recorded waypoints), interpolated frames 0.90 mm. Lag 6 frames. Ctrl-World's rotation conditioning jumps branches in 45 % of the windows (O30) |
+| 2 | T2 demo check (V14) | **done (WP 6.1, 1 Dec), one threshold failed, accepted 1 Dec** | 10-D actions built by the policy dataset's own methods, converted back and tracked. Round trip position max 5.7e-7 m, rotation median 5.6e-6 rad; rotation max 4.5e-3 rad above the 1e-3 threshold (3 targets within 1e-4 rad of π; accepted on 1 Dec as production's float32 limit near π, a known limitation, V14). Tracking vs commanded joints: median 9.2e-7 m (set by the recorded waypoints), interpolated frames 0.90 mm. Lag 6 frames. Ctrl-World's rotation conditioning jumps branches in 45 % of the windows (O30) |
 | 3 | Lab geometry, gripper mode, intrinsics | partly | gripper mode fixed-closed (data); dimensions, gripper model and intrinsics missing |
 | 4 | Extrinsics (WP 3.3) | partly | joint angles per frame are known, so a silhouette fit on real masks is possible; needs SAM 3 masks, UR5 meshes, intrinsics (nominal RealSense values as a fallback); the wrist camera needs `T_EC`, not `T_WC` |
 | 5 | T5 on the 40 first frames | partly | frames extracted; SAM 3, intrinsics and extrinsics missing |
@@ -195,7 +211,7 @@ Status: **available** (the data covers it), **partly**, **missing**, or **n/a**.
 | O20 | **blocked** on the production files | — | Ctrl-World `stat.json`, policy action stats; the rx/ry branch issue for a state box (§2.4) |
 | O22 | partly | demo step statistics (§2.1) give the scale: commanded step median 4.8 mm, p99 14 mm at 15 Hz | the A_demo boxes (O20), Ctrl-World for the admissible share |
 | V3 | **blocked** on Ctrl-World `stat.json` | dataset gripper range 0.894-0.902 (state), 0.894-1.0 (action) | the production file |
-| V14 | **done (WP 6.1)**, one threshold failed | current file + joint backup | your decision on the near-π round-trip failure (§3.2, item 2) |
+| V14 | **done (WP 6.1)**, one threshold failed; **decided 1 Dec**: accepted as production's float32 limit near π; tracking errors reported per frame type from now on | current file + joint backup | — |
 | G2 | **done (WP 6.1)** except the overlay | `twin.demo_data.check_layout`, tested on a synthetic dataset in this layout; passes on the real data, with ffprobe and the RGB check | a rendered overlay on a real frame (needs the cameras, O28) |
 | V4 (`T_WB`) | **decided 1 Dec: W = B** | all poses are in the UR base frame | — |
 | V5 | **data available** | joint speed ≤ 66°/s; 15 Hz step ≤ 29 mm and 4.6° | the 180°/s, 5 cm and 0.35 rad placeholders are consistent with the demos (none is exceeded) |

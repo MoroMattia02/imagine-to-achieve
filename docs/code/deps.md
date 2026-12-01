@@ -23,6 +23,7 @@ flowchart TD
         twin_demo_data["demo_data.py<br/>uses numpy, pyarrow"]
         twin_ik["ik.py<br/>uses numpy"]
         twin_init_fit["init_fit.py<br/>uses numpy"]
+        twin_lid_descent["lid_descent.py<br/>uses numpy"]
         twin_probes["probes.py<br/>uses numpy"]
         twin_render["render.py<br/>uses numpy"]
         twin_repo_import["repo_import.py<br/>uses numpy"]
@@ -57,6 +58,9 @@ flowchart TD
     twin_ik --> twin_robot
     twin_ik --> twin_transforms
     twin_init_fit --> twin_scene
+    twin_lid_descent --> twin_demo_check
+    twin_lid_descent --> twin_demo_data
+    twin_lid_descent --> twin_robot
     twin_probes -.->|lazy| ext_torch
     twin_probes --> twin_actions
     twin_probes --> twin_repo_import
@@ -89,6 +93,9 @@ flowchart TD
 | `twin.ik` | `twin.robot` | `JOINT_LIMITS`, `TCP_OFFSET`, `UR5_DH`, `dh_transform`, `fk` | at import |
 | `twin.ik` | `twin.transforms` | `geodesic_angle`, `invert_T`, `make_T`, `so3_log` | at import |
 | `twin.init_fit` | `twin.scene` | `SceneState` | at import |
+| `twin.lid_descent` | `twin.demo_check` | `Split` | at import |
+| `twin.lid_descent` | `twin.demo_data` | `DemoData`, `frame_number`, `home_target_mask` | at import |
+| `twin.lid_descent` | `twin.robot` | `fk` | at import |
 | `twin.probes` | `torch` | the module | lazy, in `_translation_frames`, `null_action` |
 | `twin.probes` | `twin.actions` | `ACTION_DIM`, `ActionsToJoints`, `AdapterConfig`, `JointChunk`, `PRODUCTION_ADAPTER`, `check_actions`, `identity_actions` | at import |
 | `twin.probes` | `twin.repo_import` | `load_eef_pose_adapter` | at import |
