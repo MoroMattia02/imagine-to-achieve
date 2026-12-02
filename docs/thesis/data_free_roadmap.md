@@ -242,31 +242,12 @@ The proposal schedules calibration for 3-16 Dec and arm A (with the audit) from 
 7. `select_directions` picks the largest- and smallest-effect directions of the fake effect function; an out-of-range action returns no probe and a reason code.
 ---
  
-### WP 2.3 Laptop scene with placeholder geometry (T3) (≈ 2-3 days)
- 
-**Goal.** `LaptopScene` fully working with the placeholder `LaptopGeometry` and `PhysicsParams`. When the lab measurements arrive, only a config changes.
- 
-**Tasks.**
-- **`mjcf_xml()`:** table (static), laptop base (free joint), lid (hinge with `frictionloss`, `damping`, `armature`, `range`), and the UR5 from `ur5_mjcf_xml()` with position actuators on the six joints.
-- **Gripper as a parameterised stand-in:**
-  - `mode="fixed_closed"`: rigid closed fingers, if the demos push the lid with closed fingers (lab request 4);
-  - `mode="parallel"`: two slide-joint fingers driven through `GripperModel.opening`.
-  Arm link geoms stay visual-only; only the fingers and the flange collide.
-- **Robot placement:** robot base at `T_WB` (identity for now), laptop at a plausible reachable pose in front of it.
-- **Simulation:** `reset`, `step_chunk` and `get_state` as specified in the `scene.py` docstring. 16 substeps per 30 Hz frame; return `ChunkRollout`.
-- **`ParamPrior`:** a sampler for $p(\psi)$ with the ranges of guide section 4. It includes a rejection test: discard samples where the lid would not hold still at the observed angle.
-- **`scripts/twin_scripted_close.py`:** a scripted closing motion, rendered to PNG frames with WP 1.1's renderer. A video file needs `imageio`; ask before adding it. It can also be played in `twin_view.py`.
-**Acceptance (from the `scene.py` docstring, plus one).**
-1. The scripted close shuts the lid.
-2. The null action leaves all bodies still: under 1e-6 m after 5 s (the null-verdict proposition).
-3. Deterministic.
-4. Stable for 200 prior draws (no NaN, penetration under 2 mm).
-5. Halving the timestep changes the final lid angle by less than 0.5°.
-6. Added: the rejection test agrees with simulation. A sample that fails the analytic hold condition makes the lid move in the null test; one that passes does not.
-**Prompt.** Generic frame, WP 2.3. Add: "All numbers are placeholders; keep every dimension in `LaptopGeometry`, `PhysicsParams` or `GripperModel`, never hard-coded in the XML."
- 
+### WP 2.3 Laptop scene (T3)
+
+Replaced on 2 Dec 2026 by [`wp23_scene_spec.md`](wp23_scene_spec.md) (the real T430 scene, `mode="fixed_closed"`, criteria A1-A10).
+
 ---
- 
+
 ## 4. Phase 3: complete the twin on synthetic ground truth
  
 **Idea.** Each fitting step of the twin can be tested on data the twin generates itself with *known* answers. Render the twin at a known scene state, camera pose and physics, then check that the fitting code recovers them. This is a *sim-to-sim recovery test* (new term). It does not prove the fit works on real images, but it shows the code is correct and how much information each view carries. When the real data arrives, only the input changes.

@@ -1,0 +1,593 @@
+{
+ "schema_version": 1,
+ "name": "WP 2.3 laptop scene: ThinkPad T430, Robotiq 2F-85 baked closed, UR5 (docs/thesis/wp23_scene_spec.md)",
+ "doc": "Every leaf is {value, unit, source, item[, note]}; twin.scene.load_scene_config converts units (deg -> rad, 1/255 -> fraction). Derived quantities are computed in code, never stored: the base thickness (closed thickness - lid thickness), the placement fraction f = cos(lid_angle0) + horizontal_shift / lid_depth, the hinge-friction default (factor x the analytic hold requirement), the battery height (from base_tilt), the timestep 1 / (frame_rate x substeps), the gripper mount offset (from the baked asset and tip_offset). Swapping this file is the only change when the lab answers (O2, O27, O31) or for the twin-fidelity ablation.",
+ "sources": {
+  "PSREF": "Lenovo PSREF, ThinkPad T430 (340.5 x 232.0 x 29.8-29.9 mm)",
+  "WP6.3-fit": "fitting half of the WP 6.3 descent measurements (outputs/wp63/episodes.csv; configs/close_twin_split.json)",
+  "Menagerie": "MuJoCo Menagerie robotiq_2f85, the commit in gripper.menagerie_commit",
+  "step0-eye": "WP 2.3 Step 0b, by eye on episodes 4, 14, 24 (progress.md); not a measurement",
+  "placeholder": "a value chosen to be replaced (by the lab, WP 3.2/3.3 or Step 5.1); decisions of 2 Dec included",
+  "data": "the delivered dataset (data_inventory.md)",
+  "assumption": "an assumption stated in progress.md, not measured",
+  "decision": "a modelling decision recorded in progress.md",
+  "numerical": "a numerical setting of the simulator, chosen for the acceptance criteria, not part of psi"
+ },
+ "laptop": {
+  "width": {
+   "value": 0.3405,
+   "unit": "m",
+   "source": "PSREF",
+   "item": "O2"
+  },
+  "depth": {
+   "value": 0.232,
+   "unit": "m",
+   "source": "PSREF",
+   "item": "O2"
+  },
+  "closed_thickness": {
+   "value": 0.0299,
+   "unit": "m",
+   "source": "PSREF",
+   "item": "O2",
+   "note": "PSREF 29.8-29.9 mm, without the battery bulge"
+  },
+  "lid_thickness": {
+   "value": 0.008,
+   "unit": "m",
+   "source": "placeholder",
+   "item": "O2",
+   "note": "the base takes the rest of closed_thickness"
+  },
+  "lid_depth": {
+   "value": 0.222,
+   "unit": "m",
+   "source": "placeholder",
+   "item": "O31",
+   "note": "hinge axis to the lid's top edge"
+  },
+  "hinge_setback": {
+   "value": 0.01,
+   "unit": "m",
+   "source": "placeholder",
+   "item": "O31",
+   "note": "hinge axis in front of the base's rear edge"
+  },
+  "hinge_height": {
+   "value": 0.0,
+   "unit": "m",
+   "source": "placeholder",
+   "item": "O31",
+   "note": "hinge axis above the base's top face"
+  },
+  "battery_radius": {
+   "value": 0.012,
+   "unit": "m",
+   "source": "placeholder",
+   "item": "O2",
+   "note": "capsule along the rear bottom edge (Step 0b, Q5)"
+  },
+  "battery_setback": {
+   "value": 0.0,
+   "unit": "m",
+   "source": "placeholder",
+   "item": "O2",
+   "note": "capsule axis in front of the base's rear edge"
+  },
+  "base_tilt": {
+   "value": 2.0,
+   "unit": "deg",
+   "source": "placeholder",
+   "item": "O2",
+   "note": "rear raised by the battery; sets the capsule height (Q5: not measurable by eye)"
+  },
+  "lid_angle0": {
+   "value": 45.0,
+   "unit": "deg",
+   "source": "placeholder",
+   "item": "O31",
+   "note": "decision 2 Dec after Step 0b (contact heights 157-183 mm); 0 = closed"
+  },
+  "lid_range": {
+   "value": [
+    0.0,
+    180.0
+   ],
+   "unit": "deg",
+   "source": "placeholder",
+   "item": "O31",
+   "note": "ThinkPads open to about 180 deg (check); the lower limit is closed"
+  },
+  "theta_hold_min": {
+   "value": 15.0,
+   "unit": "deg",
+   "source": "placeholder",
+   "item": "WP2.3-hold",
+   "note": "lower end of the angle range where the lid must hold (spec section 4); real lids may fall shut below it (check)"
+  },
+  "lid_mass": {
+   "value": 0.5,
+   "unit": "kg",
+   "source": "placeholder",
+   "item": "O2"
+  },
+  "lid_com_fraction": {
+   "value": 0.5,
+   "unit": "1",
+   "source": "placeholder",
+   "item": "O2",
+   "note": "lid centre of mass as a fraction of lid_depth from the hinge"
+  },
+  "base_mass": {
+   "value": 2.0,
+   "unit": "kg",
+   "source": "placeholder",
+   "item": "O2",
+   "note": "T430 with the 9-cell battery about 2.5 kg in total (check)"
+  }
+ },
+ "placement": {
+  "forward_yaw": {
+   "value": 160.3,
+   "unit": "deg",
+   "source": "placeholder",
+   "item": "O31",
+   "note": "hinge -> front; fit-half circular-mean descent yaw (WP 6.3); decision 2 Dec (hinge on the robot side, Step 0b Q1)"
+  },
+  "closed_lid_tcp": {
+   "value": [
+    -0.394,
+    -0.083
+   ],
+   "unit": "m",
+   "source": "placeholder",
+   "item": "O31",
+   "note": "fit-half median closed-lid TCP point (-394.2, -83.2 mm); decision 2 Dec"
+  },
+  "horizontal_shift": {
+   "value": 0.033,
+   "unit": "m",
+   "source": "placeholder",
+   "item": "O31",
+   "note": "s in f = cos(lid_angle0) + s / lid_depth; fit-half median horizontal shift 33.1 mm; decision 2 Dec"
+  },
+  "sensitivity_forward_yaw": {
+   "value": 192.0,
+   "unit": "deg",
+   "source": "placeholder",
+   "item": "O31",
+   "note": "base-to-laptop direction; only for the report-only second run of the R1 replays"
+  },
+  "table_z": {
+   "value": 0.0,
+   "unit": "m",
+   "source": "assumption",
+   "item": "O2",
+   "note": "table top in B (robot base on the table, no plate)"
+  }
+ },
+ "table": {
+  "center": {
+   "value": [
+    -0.4,
+    0.0
+   ],
+   "unit": "m",
+   "source": "placeholder",
+   "item": "O2"
+  },
+  "half_size": {
+   "value": [
+    0.5,
+    0.5,
+    0.02
+   ],
+   "unit": "m",
+   "source": "placeholder",
+   "item": "O2"
+  }
+ },
+ "gripper": {
+  "model": {
+   "value": "robotiq_2f85",
+   "unit": "",
+   "source": "Menagerie",
+   "item": "O27"
+  },
+  "menagerie_commit": {
+   "value": "79a68d43c43bf2a2b281495be4c0fe7759506db2",
+   "unit": "",
+   "source": "Menagerie",
+   "item": "O27",
+   "note": "git -C external/mujoco_menagerie rev-parse HEAD, 2 Dec 2026; files copied unchanged to src/twin/assets/robotiq_2f85/"
+  },
+  "mode": {
+   "value": "fixed_closed",
+   "unit": "",
+   "source": "data",
+   "item": "O27",
+   "note": "closed in every demo; parallel raises NotImplementedError"
+  },
+  "closed_position": {
+   "value": 229,
+   "unit": "1/255",
+   "source": "data",
+   "item": "O27",
+   "note": "measured 228-230/255; baked through Menagerie's actuator map 0.8 x ctrl / 255 (driver 0.72 rad); Menagerie's pads stay 6.4 mm apart there (they touch at 255)"
+  },
+  "closed_band_low": {
+   "value": 228,
+   "unit": "1/255",
+   "source": "data",
+   "item": "O27",
+   "note": "lowest commanded or measured value in the fitting half; the band is [closed_band_low, 1]"
+  },
+  "tip_offset": {
+   "value": 0.0,
+   "unit": "m",
+   "source": "placeholder",
+   "item": "O27",
+   "note": "lowest fingertip point at the TCP (0.18 m), the WP 6.3 closed-lid check"
+  },
+  "yaw_about_tool": {
+   "value": 19.0,
+   "unit": "deg",
+   "source": "placeholder",
+   "item": "O27",
+   "note": "finger axis about the tool z axis; fingers close along the hinge line (Step 0b Q3), derived from the fit-half tool orientation at the lowest frame and forward_yaw (axial mean 18.98 deg, spread 4 deg)"
+  }
+ },
+ "physics": {
+  "hinge_frictionloss_factor": {
+   "value": 1.5,
+   "unit": "1",
+   "source": "placeholder",
+   "item": "O31",
+   "note": "default psi: 1.5 x the analytic hold requirement of the default geometry (spec section 4)"
+  },
+  "hinge_damping": {
+   "value": 0.1,
+   "unit": "N m s/rad",
+   "source": "placeholder",
+   "item": "O31",
+   "note": "geometric mean of the prior"
+  },
+  "mu_finger_lid": {
+   "value": 0.6,
+   "unit": "1",
+   "source": "placeholder",
+   "item": "O32",
+   "note": "tape on the lid's matte outer face; middle of the prior"
+  },
+  "mu_base_table": {
+   "value": 0.6,
+   "unit": "1",
+   "source": "placeholder",
+   "item": "O2",
+   "note": "rubber feet on wood; middle of the prior"
+  }
+ },
+ "numerical": {
+  "frame_rate": {
+   "value": 30.0,
+   "unit": "Hz",
+   "source": "data",
+   "item": "-"
+  },
+  "substeps": {
+   "value": 16,
+   "unit": "1",
+   "source": "numerical",
+   "item": "-",
+   "note": "timestep 1/480 s"
+  },
+  "integrator": {
+   "value": "implicitfast",
+   "unit": "",
+   "source": "numerical",
+   "item": "-"
+  },
+  "cone": {
+   "value": "elliptic",
+   "unit": "",
+   "source": "numerical",
+   "item": "-"
+  },
+  "impratio": {
+   "value": 1.0,
+   "unit": "1",
+   "source": "numerical",
+   "item": "-",
+   "note": "MuJoCo default; noslip removes the friction creep"
+  },
+  "noslip_iterations": {
+   "value": 10,
+   "unit": "1",
+   "source": "numerical",
+   "item": "-",
+   "note": "removes the dry-friction creep of the hinge and contacts (progress.md, 2 Dec); holds 1-10 % beyond the analytic limit"
+  },
+  "noslip_tolerance": {
+   "value": 0.0,
+   "unit": "1",
+   "source": "numerical",
+   "item": "-",
+   "note": "run every noslip iteration; MuJoCo's default 1e-6 stops early and leaves a lid creep of up to 4.7e-6 m in 5 s in the full scene (progress.md, 2 Dec)"
+  },
+  "contact_solref": {
+   "value": [
+    0.005,
+    1.0
+   ],
+   "unit": "s, 1",
+   "source": "numerical",
+   "item": "-",
+   "note": "time constant >= 2 x timestep"
+  },
+  "contact_solimp": {
+   "value": [
+    0.9,
+    0.95,
+    0.001,
+    0.5,
+    2.0
+   ],
+   "unit": "1, 1, m, 1, 1",
+   "source": "numerical",
+   "item": "-"
+  },
+  "friction_torsional": {
+   "value": 0.005,
+   "unit": "m",
+   "source": "numerical",
+   "item": "-",
+   "note": "MuJoCo default"
+  },
+  "friction_rolling": {
+   "value": 0.0001,
+   "unit": "m",
+   "source": "numerical",
+   "item": "-",
+   "note": "MuJoCo default"
+  },
+  "hinge_armature": {
+   "value": 0.0001,
+   "unit": "kg m^2",
+   "source": "numerical",
+   "item": "-"
+  },
+  "arm_armature": {
+   "value": 0.5,
+   "unit": "kg m^2",
+   "source": "numerical",
+   "item": "-",
+   "note": "reflected rotor inertia of the near-ideal servo; not the controller model (WP 3.4/6.2)"
+  },
+  "arm_kp": {
+   "value": 5000.0,
+   "unit": "N m/rad",
+   "source": "numerical",
+   "item": "-",
+   "note": "position servo with velocity feed-forward, chosen for A7"
+  },
+  "arm_kv": {
+   "value": 100.0,
+   "unit": "N m s/rad",
+   "source": "numerical",
+   "item": "-",
+   "note": "velocity servo on the feed-forward velocity, chosen for A7"
+  },
+  "settle_time": {
+   "value": 0.5,
+   "unit": "s",
+   "source": "numerical",
+   "item": "-",
+   "note": "reset: settle with the arm held"
+  },
+  "reset_drop": {
+   "value": 0.001,
+   "unit": "m",
+   "source": "numerical",
+   "item": "-",
+   "note": "reset: the laptop's lowest point above the table"
+  }
+ },
+ "scripted_close": {
+  "start_height": {
+   "value": 0.2393,
+   "unit": "m",
+   "source": "WP6.3-fit",
+   "item": "-",
+   "note": "fit-half median descent start height (the spec's 238 mm is the all-episode median)"
+  },
+  "end_height": {
+   "value": 0.03128,
+   "unit": "m",
+   "source": "WP6.3-fit",
+   "item": "-",
+   "note": "fit-half median z_lowest"
+  },
+  "duration": {
+   "value": 3.37,
+   "unit": "s",
+   "source": "WP6.3-fit",
+   "item": "-",
+   "note": "fit-half median descent duration (the spec's 3.5 s is the all-episode median)"
+  },
+  "hold": {
+   "value": 0.5,
+   "unit": "s",
+   "source": "decision",
+   "item": "-",
+   "note": "the arm held at the end before the final state is read"
+  },
+  "time_law": {
+   "value": "min-jerk",
+   "unit": "",
+   "source": "decision",
+   "item": "-",
+   "note": "a straight line through the lid's top edge at lid_angle0 and the closed-lid point (2 Dec)"
+  }
+ },
+ "cameras": {
+  "overview": {
+   "value": [
+    -0.05,
+    -0.75,
+    0.75
+   ],
+   "unit": "m",
+   "source": "placeholder",
+   "item": "-",
+   "note": "hand-placed, aimed at the laptop; for PNGs only (no calibration, O28)"
+  },
+  "side_approx": {
+   "value": [
+    -0.35,
+    0.45,
+    0.35
+   ],
+   "unit": "m",
+   "source": "placeholder",
+   "item": "-",
+   "note": "hand-placed, roughly where the side camera sees the hinge; for PNGs only"
+  }
+ },
+ "prior": {
+  "hinge_frictionloss_factor": {
+   "value": [
+    1.0,
+    5.0
+   ],
+   "dist": "log-uniform",
+   "unit": "1",
+   "source": "placeholder",
+   "item": "O31",
+   "note": "x the hold requirement of the drawn lid mass and centre of mass"
+  },
+  "hinge_damping": {
+   "value": [
+    0.01,
+    1.0
+   ],
+   "dist": "log-uniform",
+   "unit": "N m s/rad",
+   "source": "placeholder",
+   "item": "O31"
+  },
+  "lid_mass_factor": {
+   "value": [
+    0.7,
+    1.3
+   ],
+   "dist": "uniform",
+   "unit": "1",
+   "source": "placeholder",
+   "item": "O2",
+   "note": "x laptop.lid_mass"
+  },
+  "lid_com_fraction": {
+   "value": [
+    0.4,
+    0.6
+   ],
+   "dist": "uniform",
+   "unit": "1",
+   "source": "placeholder",
+   "item": "O2"
+  },
+  "base_mass": {
+   "value": [
+    1.5,
+    3.0
+   ],
+   "dist": "log-uniform",
+   "unit": "kg",
+   "source": "placeholder",
+   "item": "O2"
+  },
+  "mu_finger_lid": {
+   "value": [
+    0.2,
+    1.0
+   ],
+   "dist": "uniform",
+   "unit": "1",
+   "source": "placeholder",
+   "item": "O32"
+  },
+  "mu_base_table": {
+   "value": [
+    0.3,
+    0.9
+   ],
+   "dist": "uniform",
+   "unit": "1",
+   "source": "placeholder",
+   "item": "O2"
+  }
+ },
+ "render": {
+  "table_rgba": {
+   "value": [
+    0.72,
+    0.55,
+    0.38,
+    1.0
+   ],
+   "unit": "1",
+   "source": "decision",
+   "item": "-",
+   "note": "cosmetic; PNGs only"
+  },
+  "laptop_rgba": {
+   "value": [
+    0.12,
+    0.12,
+    0.13,
+    1.0
+   ],
+   "unit": "1",
+   "source": "decision",
+   "item": "-",
+   "note": "cosmetic"
+  },
+  "battery_rgba": {
+   "value": [
+    0.08,
+    0.08,
+    0.08,
+    1.0
+   ],
+   "unit": "1",
+   "source": "decision",
+   "item": "-",
+   "note": "cosmetic"
+  },
+  "gripper_box_rgba": {
+   "value": [
+    0.9,
+    0.75,
+    0.1,
+    0.0
+   ],
+   "unit": "1",
+   "source": "decision",
+   "item": "-",
+   "note": "the collision box is invisible (alpha 0); the meshes show the gripper"
+  },
+  "pad_rgba": {
+   "value": [
+    0.95,
+    0.8,
+    0.1,
+    1.0
+   ],
+   "unit": "1",
+   "source": "decision",
+   "item": "-",
+   "note": "yellow, like the tape"
+  }
+ }
+}

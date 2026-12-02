@@ -146,7 +146,7 @@ Not as one tensor. Each part is stored in the form that fits it:
 \midrule
 \endhead
 Robot model & MJCF text & \code{src\/twin\/assets\/ur5.xml}, committed, \emph{generated} by \code{scripts\/make\_twin\_ur5\_mjcf.py} from the DH table; a test checks the file equals the generator output, so it can never be hand-edited by mistake.\\
-Scene model (robot + laptop + table + cameras) & MJCF string built in memory & \code{LaptopScene.mjcf\_xml()} \skel{} from \code{LaptopGeometry} and camera parameters; compiled at start-up. Can be dumped to a file for inspection (or saved as a binary \code{.mjb} with \code{mujoco.mj\_saveModel} \chk), but the source of truth is the generator plus its config.\\
+Scene model (robot + laptop + table + cameras) & MJCF string built in memory & \code{LaptopScene.mjcf\_xml()} \done{} from \code{configs/twin\_laptop\_scene.json}, the UR5 generator and the baked gripper asset; compiled at start-up. Can be dumped to a file for inspection (or saved as a binary \code{.mjb} with \code{mujoco.mj\_saveModel} \chk), but the source of truth is the generator plus its config.\\
 Physics belief $p(\psi)$ & $K$ parameter dictionaries (JSON) & one file per task \planned{}; each sample is written into a model's arrays before a rollout.\\
 Per-episode scene fit & JSON & \code{scene\_cache\/episode\_XXX.json} (\code{init\_fit.SCENE\_CACHE\_DIR}), not committed: best $x$, near-optimal set, IoU per view, $q_0$ (\code{EpisodeFit}).\\
 Simulation state during a rollout & \code{MjData} in memory & never saved in normal use. A snapshot, e.g.\ for a probe that must restart from the same state, is a float64 vector: \code{mujoco.mj\_getState(model, data, buf, mujoco.mjtState.mjSTATE\_FULLPHYSICS)} and \code{mj\_setState} to restore \chk{} (names as in MuJoCo~3.x; confirm in 4.0.1). \code{copy.copy(data)} also duplicates an \code{MjData} \chk.\\
@@ -258,31 +258,33 @@ Together, \cref{twin:sec:actions,twin:sec:ik} are the action conversion $T_S$ of
 \end{inprop}
 
 %---------------------------------------------------------------------
-\subsection{The physical scene (milestone T3) \skel}\label{twin:sec:scene}
-\textbf{What it does.} Adds the laptop, the table and the gripper fingers to the arm, and simulates contact: the 64 joint targets of a chunk drive the arm, the fingers push the lid, physics decides what the lid does.
+\subsection{The physical scene (milestone T3) \done}\label{twin:sec:scene}
+\textbf{What it does.} Adds the laptop, the table and the gripper to the arm, and simulates contact: the 64 joint targets of a chunk drive the arm, the fingers push the lid, physics decides what the lid does. Built in WP~2.3 (\code{docs/thesis/wp23\_scene\_spec.md}) for the real scene: a ThinkPad T430 closed by a Robotiq 2F-85 whose fingers are taped shut.
 
-\begin{incode}[: \code{src/twin/scene.py} (interfaces exist; bodies raise \code{NotImplementedError})]
+\begin{incode}[: \code{src/twin/scene.py}, \code{src/twin/gripper.py}, \code{configs/twin\_laptop\_scene.json}]
 \begin{itemize}[leftmargin=*]
-\item \code{LaptopGeometry}: base and lid box sizes, hinge offset, maximum opening (placeholders for a 13--15 inch laptop until lab request 3). The lab laptop is most likely a ThinkPad T430, so the sizes come from its spec sheet. The hinge position cannot come from the robot's path: in every demonstration the closed fingers slide along the lid, and the descent starts in the air, so the path shows neither the hinge nor the moment of contact (WP~6.3). It comes from the calibrated side camera, as a linear fit to the lid angle per frame (after WP~3.3).
-\item \code{PhysicsParams}: one $\psi$: hinge \code{frictionloss}, \code{damping}, \code{armature}, lid mass and centre of mass, base mass, finger--lid and base--table friction, contact softness (\code{solref}, \code{solimp}), controller lag. The finger--lid friction matters more than first thought: the fingers (wrapped in tape) slide along the lid in every demonstration, so it is fitted with $p(\psi)$ in Step~5.1, next to the hinge friction and damping.
-\item \code{GripperModel}: map from the absolute gripper value (dataset units, clip range $[q_{01},q_{99}]$) to finger opening in metres.
-\item \code{SceneState}: $x=(p_x,p_y,\text{yaw},\vartheta)$ plus arm joints and gripper; \code{ChunkRollout}: per-frame states, lid angle $(64,)$, finger--lid contact flags $(64,)$, maximum penetration $(64,)$.
-\item \code{LaptopScene}: \code{mjcf\_xml()}, \code{reset(state)}, \code{step\_chunk(q\_targets, gripper)}, \code{get\_state()}. Constants: \code{PHYSICS\_TIMESTEP} $=1/480$\,s, \code{SUBSTEPS\_PER\_FRAME} $=16$ (16 physics steps per 30\,Hz frame).
+\item \textbf{Every number has a source.} The config holds each value with its unit, its source (spec sheet, the fitting half of WP~6.3, Menagerie, Step~0 by eye, placeholder, numerical setting) and the open item it waits on; nothing numeric in the generated MJCF is written by hand. Swapping the config is the only change when the lab answers.
+\item \textbf{Laptop.} Base on a free joint (box plus a battery \emph{capsule} along the rear bottom edge that raises the rear by $\beta\approx2^\circ$), lid on a hinge with \code{frictionloss}, \code{damping} and \code{armature}; closed is the joint's lower limit and lid--base contact is excluded, so the two never fight. Dimensions from the T430 spec sheet; the hinge position and the lid's start angle $\theta_0=45^\circ$ are placeholders until the calibrated side camera (WP~3.3, O31). The hinge is on the robot's side: the Step~0 look at three demonstrations (episodes 4, 14, 24) showed it, and corrected the specification, which had the laptop turned the other way.
+\item \textbf{Placement.} The laptop's forward axis (hinge $\to$ front) is the circular-mean descent direction of the fitting half ($160.3^\circ$); the closed-lid TCP point lies on the lid's centre line at $f L$ from the hinge, $f=\cos\theta_0+s/L$ with $s$ the measured horizontal shift of the descent, so that the fingertip meets the lid's top edge at $\theta_0$ and then moves $s$ outward.
+\item \textbf{Gripper.} MuJoCo Menagerie's 2F-85, simulated to rest at the measured closed position and baked into one rigid body without joints (\code{robotiq\_2f85\_closed.xml}, generated): the meshes for the picture, the four pad boxes and a body box for contact. The fingers close along the hinge line (Step~0). A commanded opening sets a per-frame flag and changes nothing: the real fingers are taped shut, so a video that shows them opening is a real discrepancy.
+\item \textbf{Arm.} The UR5 of \cref{twin:sec:robot} with gravity compensation and a near-ideal servo: a stiff position servo plus a velocity servo on the feed-forward velocity, targets as a first-order hold over the 16 substeps of each 30\,Hz frame. The real controller (lag about 6 frames, gains) is a separate stage before the scene (WP~3.4/6.2), so the scene adds no dynamics of its own.
+\item \code{LaptopScene}: \code{mjcf\_xml()}, \code{reset(state)} (place, drop 1\,mm, settle 0.5\,s with the arm held), \code{step\_chunk(q\_targets, gripper)} $\to$ \code{ChunkRollout} (lid angle, contacts, penetration, base pose, contact force, the flag), \code{get\_state()}, and \code{table\_collision(q\_path)} for the third condition of $\mathcal A_{\text{feas}}$ (Step~6.2).
 \end{itemize}
 \end{incode}
 
-\textbf{How \code{step\_chunk} will work} \planned{} (WP 2.3):
-\begin{enumerate}
-\item The arm gets \emph{position actuators} on its six joints: \code{data.ctrl} is set to the joint target of the current 30\,Hz frame, and a spring--damper inside MuJoCo pulls the joint towards it. This gives finite contact forces, like a real controller (setting \code{qpos} directly would make the arm infinitely stiff and contacts violent).
-\item For each of the 64 frames: set \code{ctrl} (arm) and the finger opening, call \code{mj\_step} 16 times, record the lid hinge angle from \code{qpos}, the finger--lid contacts from \code{data.contact}, and the deepest penetration.
-\item \code{reset(state)}: write $q_0$ and $x_0$ into \code{qpos}, zero velocities, hold the arm and let contacts settle briefly; reject the state if anything keeps moving (Step 2.3, ``physical check'').
-\end{enumerate}
-
 \begin{newc}{why the hinge friction has a lower bound}
-A real lid stays where you leave it because dry friction in the hinge holds it against gravity. In the twin this is \code{frictionloss}; it must exceed the gravity torque of the lid over the working range, or the lid falls shut with no robot contact. A twin with too little friction would ``agree'' with an imagined video in which the lid closes by itself, exactly the failure the referee must catch. So parameter samples under which the observed start would move are discarded for that scene (proposal Step 3), and the null-action test (P8) checks it: zero commanded motion must leave every body still.
+A real lid stays where you leave it because dry friction in the hinge holds it against gravity. In the twin this is \code{frictionloss}; it must exceed the gravity torque of the lid over the working range, or the lid falls shut with no robot contact. A twin with too little friction would ``agree'' with an imagined video in which the lid closes by itself, exactly the failure the referee must catch. With lid mass $m$, hinge-to-centre-of-mass distance $l_c$ and the base tilt $\beta$, the lid's angle above the horizontal is $\theta-\beta$ and the condition is
+\[
+\texttt{frictionloss}\;\ge\;\max_{\theta\in[\theta_{\text{hold,min}},\,\theta_0]}\, m\,g\,l_c\,\lvert\cos(\theta-\beta)\rvert .
+\]
+The prior $p(\psi)$ draws the hinge friction as 1--5 times this requirement and rejects any draw that fails it; the null-action test (P8) checks the simulator: zero commanded motion must leave every body still.
 \end{newc}
 
-\textbf{Planned MuJoCo layout.} \code{qpos} would contain: 6 arm hinges, the laptop base's free joint (7 numbers: position and a unit quaternion), the lid hinge (1), and the finger joints (0 or 2, depending on the gripper mode) \planned. Acceptance tests are written in the \code{scene.py} docstring: scripted close shuts the lid; null action $<10^{-6}$\,m drift after 5\,s; deterministic; stable for 200 parameter draws; halving the timestep changes the final lid angle by $<0.5^\circ$.
+\begin{newc}{dry friction is soft in MuJoCo}
+MuJoCo solves friction as a \emph{soft} constraint, so a lid held by \code{frictionloss} does not stand still: it creeps, 59--104\,mm in 5\,s with the default settings, whatever the margin above the requirement. The \emph{noslip} post-processor (10 iterations, run to the end) removes the creep exactly. It holds 1--10\,\% beyond the analytic limit (more at larger angles), so the analytic hold test is the conservative one.
+\end{newc}
+
+\textbf{MuJoCo layout.} \code{qpos}: 6 arm hinges, the laptop base's free joint (7 numbers: position and a unit quaternion), the lid hinge (1); no finger joints. Acceptance (spec, fixed before the first run): the scripted close shuts the lid without moving the base, and the first finger contact lies at the lid's top edge with no lid motion before it; the null action leaves every body within $10^{-6}$\,m for 5\,s; runs are bit-for-bit deterministic; 200 prior draws are stable; halving the timestep changes the lid angle by $<0.5^\circ$ at the end and $<1^\circ$ at any frame; the hold test agrees with the simulation; the servo tracks the measured joints of three demonstrations within 0.5\,mm (median). Results: \code{docs/thesis/progress.md}.
 
 %---------------------------------------------------------------------
 \subsection{Cameras and rendering (milestones T0, T4) \skel}\label{twin:sec:render}
@@ -425,7 +427,7 @@ Conventions, transforms & \done & --\\
 Robot FK and MJCF (T1) & \done & fix the Linux/Windows 1-ulp asset test (WP 1.1)\\
 Actions $\to$ EEF $\to$ joints (T2) & \done{} synthetic & demo check when the dataset arrives (Phase 6)\\
 Headless render (T0) & not started & WP 1.1\\
-Laptop scene, physics (T3) & \skel & WP 2.3, with placeholder geometry\\
+Laptop scene, physics (T3) & \done & WP 2.3 (placeholder hinge and lid angle until WP 3.2/3.3)\\
 Cameras, masks (T4) & \skel & WP 3.1; real values from the lab or WP 3.3\\
 Initialiser (T5) & \skel & WP 3.2 on synthetic renders, then real frames\\
 Calibration (Step 5) & \planned & WP 1.5 (rules), WP 3.4 (identifiability), then demos\\

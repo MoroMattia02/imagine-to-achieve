@@ -15,7 +15,8 @@ imagine-to-achieve/
 │   │   ├── actions.py           ●    action checks, actions -> EEF targets -> joints
 │   │   ├── render.py            ●    off-screen rendering (masks: skeleton)
 │   │   ├── cameras.py           ◐    intrinsics, camera records, projection
-│   │   ├── scene.py             ◐    laptop, physics parameters, scene (T3)
+│   │   ├── scene.py             ●    laptop scene, physics, prior, scripted close (T3, WP 2.3)
+│   │   ├── gripper.py           ●    Robotiq 2F-85 baked closed from Menagerie (WP 2.3)
 │   │   ├── init_fit.py          ◐    per-episode fit and cache (T5)
 │   │   ├── session.py           ◐    per-environment twin session (kinematics only works)
 │   │   ├── compare.py           ●    change features, D-tilde, S and kappa (WP 1.3)
@@ -25,7 +26,8 @@ imagine-to-achieve/
 │   │   ├── demo_data.py         ●    loads and checks the lab's laptop dataset (WP 6.1)
 │   │   ├── demo_check.py        ●    T2 demo check: 10-D round trip, tracking, lag (WP 6.1)
 │   │   ├── lid_descent.py       ●    laptop placement from the descent onto the lid (WP 6.3)
-│   │   └── assets/ur5.xml            generated MJCF, committed
+│   │   └── assets/                   ur5.xml and robotiq_2f85_closed.xml (generated, committed);
+│   │                                 robotiq_2f85/ (Menagerie copy, BSD-2, unchanged)
 │   └── rlinf_modified/algorithms/
 │       ├── trust.py             ●    trust-weighted rewards and advantages (WP 1.2)
 │       └── advantages.py        ●    synthetic-engine advantages, optional weights
@@ -37,10 +39,13 @@ imagine-to-achieve/
 │   ├── make_book_figures.py          regenerates four figures of the book (fpo_from_zero)
 │   ├── inspect_laptop_data.py        prints the data inventory's facts (read-only)
 │   ├── check_laptop_demos.py         WP 6.1 on the real data -> outputs/wp61/
-│   └── laptop_geometry_from_demos.py WP 6.3 on the real data -> outputs/wp63/
+│   ├── laptop_geometry_from_demos.py WP 6.3 on the real data -> outputs/wp63/
+│   ├── make_twin_gripper_mjcf.py     writes src/twin/assets/robotiq_2f85_closed.xml
+│   ├── twin_scripted_close.py        WP 2.3 scripted close, R2, R3 -> outputs/wp23/
+│   └── twin_replay_demos.py          WP 2.3 R1 replays -> outputs/wp23/replay/
 ├── tests/
 │   ├── conftest.py                   sets MUJOCO_GL=egl on Linux
-│   ├── test_twin_*.py                14 files, 292 tests
+│   ├── test_twin_*.py                15 files, 323 tests
 │   ├── test_trust_weighting.py       37 tests
 │   ├── test_docs.py                  drift tests for these pages and the book skeleton
 │   └── fixtures/twin_fk_reference_ur5.json
@@ -69,5 +74,7 @@ imagine-to-achieve/
   `eef_pose_adapter.py` by loading that file directly (`twin.repo_import`, see
   [Files](files.md#twinrepo_import)). Integration will patch the runtime at run time from
   `twin_plugin/` (WP 5.1), not by editing it.
-- **Generated files are never hand-edited.** `src/twin/assets/ur5.xml`, the FK fixture and the
-  marked block of [deps.md](deps.md) are written by scripts, and tests check that they match.
+- **Generated files are never hand-edited.** `src/twin/assets/ur5.xml`,
+  `src/twin/assets/robotiq_2f85_closed.xml`, the FK fixture and the marked block of
+  [deps.md](deps.md) are written by scripts, and tests check that they match. The scene's numbers
+  live in `configs/twin_laptop_scene.json`, each with its source.

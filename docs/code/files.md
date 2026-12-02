@@ -95,20 +95,44 @@ One policy chunk to 64 joint targets, exactly as production converts it.
 
 ### `twin.scene`
 
-`src/twin/scene.py` · skeleton · [API](reference/twin.scene.md)
+`src/twin/scene.py` · implemented (WP 2.3, `fixed_closed` only) · [API](reference/twin.scene.md)
 
-The physical scene of T3. The data classes exist; `LaptopScene`'s methods raise
-`NotImplementedError`.
+The physical scene of T3 (spec: `docs/thesis/wp23_scene_spec.md`): table, ThinkPad T430 (base on
+a free joint, battery capsule raising the rear, lid on a hinge with dry friction), the UR5 from
+`twin.robot` with gravity compensation and a near-ideal servo, and the 2F-85 baked closed
+(`twin.gripper`). Every number comes from `configs/twin_laptop_scene.json` (value, unit, source,
+open item) or a generated asset. MuJoCo; noslip (10 iterations, tolerance 0) removes the
+dry-friction creep.
 
-| Name | What it is |
+| Name | What it does |
 |---|---|
-| `PHYSICS_TIMESTEP`, `SUBSTEPS_PER_FRAME` | 1/480 s; 16 physics steps per 30 Hz frame |
-| `LaptopGeometry`, `DEFAULT_GEOMETRY` | box sizes, hinge offset, maximum opening (placeholders) |
-| `PhysicsParams`, `DEFAULT_PARAMS` | one ψ: hinge friction, damping, masses, friction coefficients, contact softness, lag |
-| `SceneState` | x = (p_x, p_y, yaw, ϑ) plus joints and gripper |
-| `GripperModel.opening(g)` | absolute gripper value → finger opening (linear, clipped; implemented) |
-| `ChunkRollout` | per-frame record of one chunk (lid angle, contacts, penetration) |
-| `LaptopScene`: `mjcf_xml`, `reset`, `step_chunk`, `get_state` | the scene itself (skeleton, WP 2.3) |
+| `load_scene_config(path)` → `SceneConfig` | reads the config, checks every leaf's provenance (`ALLOWED_SOURCES`), `value(key)` in SI units |
+| `LaptopGeometry`, `PhysicsParams`, `NumericalSettings`, `GripperModel` (`.from_config`) | geometry and placement; one ψ; simulator settings; the gripper (`commanded_open`, `opening` raises for `parallel`, O27) |
+| `hold_requirement(geometry, m, c)`, `hold_ok(geometry, params)` | max of m g l_c \|cos(θ − β)\| over [θ_hold,min, θ₀]; the analytic hold test (conservative vs MuJoCo) |
+| `placement_fraction(geometry)`, `hinge_xy_from_tcp(tcp_xy, yaw, geometry)` | f = cos θ₀ + s/L; the hinge middle from a closed-lid TCP point at f L on the lid's centre line |
+| `laptop_base_pose(...)`, `lid_point(...)` | frame L in B (tilted by β); a lid point in B at a lid angle |
+| `LaptopScene(config, params)`: `mjcf_xml`, `reset`, `step_chunk`, `get_state` | the scene; `step_chunk` is a first-order hold over 16 substeps and returns a `ChunkRollout` |
+| `LaptopScene.table_collision(q_path)`, `touches_lid(q)` | kinematics and collision distance only: gripper or wrist geoms in the table (A_feas, Step 6.2); gripper in the lid |
+| `ParamPrior(config).sample(rng)` | p(ψ) of spec §4 with the analytic hold test as rejection, `rejection_rate` |
+| `scripted_close(config)` → `ScriptedClose` | the operator-like close: one line through the lid's top edge at θ₀ and the closed-lid point, min-jerk, IK |
+| `replay_measured_joints(config, data, e, until, forward_yaw)` → `DemoReplay` | a demo replayed with its measured joints, the laptop placed from its own WP 6.3 descent |
+
+### `twin.gripper`
+
+`src/twin/gripper.py` · implemented (WP 2.3) · [API](reference/twin.gripper.md)
+
+MuJoCo Menagerie's Robotiq 2F-85 (copied unchanged to `src/twin/assets/robotiq_2f85/`, commit in
+the config) baked closed: simulated to rest at the closed position, every geom pose read relative
+to `base_mount`, written as one rigid body (visual meshes, the four pad boxes, a body box, the
+combined inertia, the sites `gripper_mount_face` and `gripper_fingertip`).
+
+| Name | What it does |
+|---|---|
+| `closed_ctrl()` | the closed position from the config (229/255) |
+| `menagerie_rest_geoms(ctrl)` | every Menagerie geom at rest: name → (pos, quat) in base_mount (A8 reference) |
+| `bake_closed_gripper(ctrl)` → `BakedGripper` | the bake: geoms, pad gap, driver angle, inertia, mount face and fingertip |
+| `baked_gripper_xml(baked)`, `read_baked_geoms(path)` | the generated asset `src/twin/assets/robotiq_2f85_closed.xml`, and its geoms back |
+| `mesh_assets()` | the Menagerie meshes as bytes for `MjModel.from_xml_string(..., assets=)` |
 
 ### `twin.cameras`
 
@@ -226,7 +250,7 @@ The interventions of Step 6.2: probes ã = a + ε B c, the null action, and the 
 set A_feas ∩ A_demo (Proposition 7, Assumption M6). Unlike the referee maths above, it uses the
 kinematics: `ActionsToJoints` for feasibility and the repo's rotation functions (through
 `repo_import`, torch, lazy) for the rotation path. It does not run the probes: Ctrl-World re-runs
-are WP 4.1, the twin's effect τ_S needs the scene (WP 2.3).
+are WP 4.1; the twin's effect τ_S will come from the scene (`twin.scene`, WP 2.3).
 
 A probe displaces the 15 Hz EEF path in frame W by δ_t = ε (B C)_t / max_s ‖(B C)_s‖,
 C = c.reshape(n_basis, 3), so ε (metres) is exactly the largest displacement. The position
@@ -240,7 +264,7 @@ with M_i = R_i in production (`translation_frame="body"`).
 | `probe_displacement(B, c, eps_m)` | δ (H, 3) in W, largest norm exactly `eps_m` |
 | `make_probe(actions, eef_state0, B, c, eps_m, adapter)` | ã (H, 10): only the position channels change; ε = 0 returns a |
 | `null_action(eef_state0, gripper_now=None)` | zero deltas, identity rot6d, the *current* gripper (read as Ctrl-World reads the state) |
-| `probe_feasible(ã, eef_state0, a2j, q0, scene=None)` → (bool, reasons) | A_feas through `ActionsToJoints`: `invalid_action`, `unreachable`, `joint_limit`, `joint_speed`, `branch_switch`; the table-collision part waits for the scene (WP 2.3) |
+| `probe_feasible(ã, eef_state0, a2j, q0, scene=None)` → (bool, reasons) | A_feas through `ActionsToJoints`: `invalid_action`, `unreachable`, `joint_limit`, `joint_speed`, `branch_switch`; with a `LaptopScene`, `table_collision` (a gripper or wrist geom in the table; the laptop is not checked) |
 | `in_demo_range(ã, stats, ctrl_states=None)` | A_demo as closed per-channel boxes: the policy's action `q01`/`q99` and/or Ctrl-World's `state_01`/`state_99` on the converted EEF states (placeholder until the statistics exist) |
 | `select_directions(a, twin_effect_fn, candidates)` | the twin's two directions: largest sign-consistent min \|τ_S\| (effect), smallest max \|τ_S\| (none), as in Definition 1 |
 | `propose_probes(...)` → `ProbePlan` | all of Step 6.2 for one candidate: a's admissibility, one probe per candidate direction, rejected ones logged, the twin's two directions, or a `NoProbeReason` |
@@ -345,4 +369,7 @@ camera.
 | `scripts/inspect_laptop_data.py` | data onboarding (30 Nov): prints the facts of `docs/thesis/data_inventory.md`; `--frames` extracts first frames and previews (read-only) |
 | `scripts/check_laptop_demos.py` | WP 6.1 on the real data: `check_layout` with ffmpeg, `run_demo_check`, `outputs/wp61/` (report, CSV, four plots); `--write-split` stored the split once |
 | `scripts/laptop_geometry_from_demos.py` | WP 6.3 on the real data: `run_lid_geometry` with the side camera streamed once, `outputs/wp63/` (`geometry.json`, CSV, plots); `--no-video`; `--restat` recomputes `geometry.json`'s statistics from the CSV (no detection, refuses if a linear statistic differs) |
+| `scripts/make_twin_gripper_mjcf.py` | WP 2.3: bakes Menagerie's 2F-85 closed into `src/twin/assets/robotiq_2f85_closed.xml` (generated, never hand-edited) and prints the pad gap, mount face and fingertip |
+| `scripts/twin_scripted_close.py` | WP 2.3: the scripted close (A1 numbers, contact slide, servo under load), R2 (prior rejection rate), R3 (wall time per 32-frame chunk with and without noslip), PNG frames → `outputs/wp23/scripted_close/` |
+| `scripts/twin_replay_demos.py` | WP 2.3, R1 (report only): episodes 4, 14, 24 with their measured joints, then a second run with the forward axis at 192°; PNG frames → `outputs/wp23/replay/` |
 | `scripts/make_book_figures.py` | four figures of the book's FPO chapter, as PDF, into the folder given (CI: `docs/book/figures`) |

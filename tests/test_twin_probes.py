@@ -397,11 +397,6 @@ def test_probe_feasible_reports_invalid_actions():
     assert not ok and len(reasons) == 1 and reasons[0].startswith(INVALID_ACTION)
 
 
-def test_probe_feasible_table_collision_needs_the_scene():
-    with pytest.raises(NotImplementedError, match="WP 2.3"):
-        probe_feasible(_smooth_actions(0), _state(), ActionsToJoints(), Q_WORK, scene=object())
-
-
 # --- the demo range ---------------------------------------------------------------------------
 
 

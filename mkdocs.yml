@@ -94,6 +94,7 @@ nav:
       - twin.conformal: reference/twin.conformal.md
       - twin.demo_check: reference/twin.demo_check.md
       - twin.demo_data: reference/twin.demo_data.md
+      - twin.gripper: reference/twin.gripper.md
       - twin.lid_descent: reference/twin.lid_descent.md
       - twin.ik: reference/twin.ik.md
       - twin.init_fit: reference/twin.init_fit.md

@@ -21,6 +21,7 @@ flowchart TD
         twin_conformal["conformal.py<br/>uses numpy"]
         twin_demo_check["demo_check.py<br/>uses numpy"]
         twin_demo_data["demo_data.py<br/>uses numpy, pyarrow"]
+        twin_gripper["gripper.py<br/>uses numpy"]
         twin_ik["ik.py<br/>uses numpy"]
         twin_init_fit["init_fit.py<br/>uses numpy"]
         twin_lid_descent["lid_descent.py<br/>uses numpy"]
@@ -55,6 +56,7 @@ flowchart TD
     twin_demo_check --> twin_transforms
     twin_demo_data --> twin_robot
     twin_demo_data --> twin_transforms
+    twin_gripper -.->|lazy| ext_mujoco
     twin_ik --> twin_robot
     twin_ik --> twin_transforms
     twin_init_fit --> twin_scene
@@ -68,6 +70,12 @@ flowchart TD
     twin_repo_import -.->|by path, lazy| ext__file_loaded_by_path_
     twin_repo_import -.->|lazy| ext_torch
     twin_robot -.->|lazy| ext_mujoco
+    twin_scene -.->|lazy| ext_mujoco
+    twin_scene -.->|lazy| twin_demo_data
+    twin_scene --> twin_gripper
+    twin_scene -.->|lazy| twin_ik
+    twin_scene -.->|lazy| twin_lid_descent
+    twin_scene --> twin_robot
     twin_session --> twin_actions
     twin_session --> twin_scene
     classDef external stroke-dasharray: 5 5
@@ -90,6 +98,7 @@ flowchart TD
 | `twin.demo_check` | `twin.transforms` | `geodesic_angle`, `rotvec_to_matrix` | at import |
 | `twin.demo_data` | `twin.robot` | `fk` | at import |
 | `twin.demo_data` | `twin.transforms` | `geodesic_angle`, `rotvec_to_matrix` | at import |
+| `twin.gripper` | `mujoco` | the module | lazy, in `_quat`, `_rest`, `bake_closed_gripper` |
 | `twin.ik` | `twin.robot` | `JOINT_LIMITS`, `TCP_OFFSET`, `UR5_DH`, `dh_transform`, `fk` | at import |
 | `twin.ik` | `twin.transforms` | `geodesic_angle`, `invert_T`, `make_T`, `so3_log` | at import |
 | `twin.init_fit` | `twin.scene` | `SceneState` | at import |
@@ -103,6 +112,12 @@ flowchart TD
 | `twin.repo_import` | `(file loaded by path)` | the whole file, with `importlib` | lazy, in `_load_by_path` |
 | `twin.repo_import` | `torch` | the module | lazy, in `load_policy_window_methods` |
 | `twin.robot` | `mujoco` | the module | lazy, in `load_ur5_model` |
+| `twin.scene` | `mujoco` | the module | lazy, in `LaptopScene.__init__`, `_quat` |
+| `twin.scene` | `twin.demo_data` | `HOME_JOINTS`, `home_target_mask` | lazy, in `replay_measured_joints`, `scripted_close` |
+| `twin.scene` | `twin.gripper` | `gripper` | at import |
+| `twin.scene` | `twin.ik` | `initial_configuration`, `track_path` | lazy, in `scripted_close` |
+| `twin.scene` | `twin.lid_descent` | `lid_descent` | lazy, in `replay_measured_joints` |
+| `twin.scene` | `twin.robot` | `TCP_OFFSET`, `UR5_DH`, `ur5_mjcf_xml` | at import |
 | `twin.session` | `twin.actions` | `ActionsToJoints`, `JointChunk` | at import |
 | `twin.session` | `twin.scene` | `ChunkRollout`, `LaptopScene`, `SceneState` | at import |
 

@@ -1,10 +1,149 @@
 # Twin progress log
 
-Last updated: 2 Dec 2026 (WP 6.3 fix: circular yaw statistics). Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
+Last updated: 2 Dec 2026 (WP 6.3 fix: circular yaw statistics; WP 2.3 done). Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
 
 ## Done
 
-**WP 6.3 fix: circular statistics of the descent yaw (`wp23_scene_spec.md` Step 0a). Done (2 Dec).** Staged as its own commit, before WP 2.3's.
+**WP 2.3: the laptop scene (milestone T3), `docs/thesis/wp23_scene_spec.md` (replaces the roadmap's WP 2.3). Done (2 Dec): A1-A10 pass, A7 on the frame set you decided; R1-R3 reported. H1 had the laptop turned the wrong way; Step 0b caught it before any test.** Staged as one commit (after the WP 6.3 fix, `90bc362`); not pushed.
+
+Step 0a is the WP 6.3 fix (the next entry, committed by you as `90bc362`). The roadmap's old WP 2.3 section is now a one-line pointer to the spec. Step 0b (before any WP 2.3 test or model code) looked at fitting-half episodes 4, 14 and 24 in the main (`d405_0`), side (`d405_1`) and wrist (`d435`) cameras at four moments: frame 1, the WP 6.3 descent start, the first finger-lid contact by eye, and the closed lid (the WP 6.3 lowest frame). The spec's criteria were not touched. Frames in `outputs/wp23/step0/` (gitignored):
+- `ep004_sheet.png`, `ep014_sheet.png`, `ep024_sheet.png`: 3 cameras × 4 moments; the single frames as `ep{e}_{camera}_{moment}_f{frame}.png`;
+- `crop_main_ep{004,014,024}.png`: the main camera around the contact, every 2nd frame (the contact evidence); `crop_side_ep004.png`;
+- `strip_main_ep004.png` (the lid closing, main camera, frames 120-222) and `strip_side_ep*.png`;
+- `scratch_scripts/` (frame extraction by exact decode index, the TCP at the contact frames).
+
+| Episode | Descent start (WP 6.3) | Contact by eye | Closed lid (lowest) | TCP height at contact | Side-camera onset (WP 6.3) |
+|---|---|---|---|---|---|
+| 4 | frame 75 (TCP 248 mm) | 120 ± 4 | 219 (35 mm) | 183 mm | 142 (22 frames after contact) |
+| 14 | 47 (237 mm) | 78 ± 4 | 155 (29 mm) | 180 mm | 104 (26 after) |
+| 24 | 126 (154 mm) | 124 ± 4 | 193 (31 mm) | 157 mm | 143 (19 after) |
+
+How the contact was judged: the main camera sees the open lid almost edge-on, as a thin dark line. Contact is the first frame where the taped fingertips meet that line with no gap left. The lid's outer face starts to show above the line 4-8 frames later, as the lid turns. In episode 24 the WP 6.3 descent start *is* the contact: the TCP came down to about 157 mm, paused, then pushed (WP 6.3's "two events" open problem).
+
+**Answers (qualitative; no number read by eye is a measurement):**
+
+- **Q1, does the front face the robot? No. The hinge is on the robot's side; the front (keyboard edge) faces away from the robot, toward the main camera.**
+  - Main camera (it looks toward the robot base, which stands behind the laptop): as the lid closes, its dark outer face grows from the far edge, next to the robot, toward the camera (`strip_main_ep004.png`). That far edge stays fixed, so the hinge is there.
+  - The T430's rear battery bulge lies along that same edge, at the red tape corner mark on the table (side camera). In the main camera the red mark is at the far, robot-side edge.
+  - The side camera stands next to the robot base (bottom left of its image) and sees the lid's outer face, with the logos. The main camera sees under the open lid onto the base.
+  - The TCP data agree: after contact the TCP moves 18-42 mm *away* from the robot (distance from the base axis 400 → 430, 387 → 417, 366 → 381 mm). With the hinge on the robot side, the closing lid's surface swings outward; the fingers ride it outward while they slide along the lid toward the hinge.
+- **Q2, the lid angle at frame 1: about 45° (35-55°) by eye. Not a measurement; stays a placeholder.** The side view is too oblique to read ±10° directly; I tried reading the corners off a gridded frame, and the closed and open edges gave inconsistent scales. Two indirect cues, each resting on assumptions:
+  - the TCP heights at contact (183, 180, 157 mm). If the fingertips meet the lid's top edge (the wrist camera shows the lid's edge just beyond the fingertips at contact), they give 44-47° (episodes 4, 14) and 35-37° (episode 24), with a hinge height of 22-30 mm and a lid length of 222-232 mm (placeholders);
+  - the main camera sees the lid nearly edge-on at frame 1 (episodes 4, 14), so the lid's plane is near that camera's line of sight. Its elevation is not known (no calibration, O28). With the D405's nominal field of view (check), the closed laptop's shape in the image suggests 60-70°. **This disagrees with the first cue**, and I cannot resolve it here; WP 3.2 measures it.
+  - The start angle differs between episodes: episode 24's contact is about 25 mm lower.
+- **Q3, the finger closing direction: along the hinge line.** In the main camera the two taped fingertips sit side by side, left and right of a central seam (`crop_main_ep014.png`), and the 2F-85's two linkages spread left and right, parallel to the edge-on lid, which runs along the hinge. In the wrist camera at contact, the lid's top edge runs parallel to the line joining the two fingers. So `gripper_yaw` puts the finger-closing axis parallel to the hinge line; the two tips meet the lid side by side along it.
+- **Q4, what touches the lid: the fingertip ends, wrapped in yellow tape.** The tape covers the ends of the closed fingers, in a few frayed layers (wrist camera in every frame; the main-camera crops). The pad faces (pressed together, taped shut), the outer finger faces, the gripper body, the mount and the wrist camera do not touch the lid in these three episodes. At contact the tool is tilted 1.5-5° from vertical (FK), so the tips touch near the lower edge of their end faces. The contact pair for ψ is tape on the lid's matte outer face (O32).
+- **Q5, does the battery raise the rear? The battery is visible; the tilt is not measurable by eye.** A cylindrical bulge runs along the whole rear bottom edge, below the hinge (side camera; a protruding 9-cell battery (check)), so the rear rests on it. No gap under the front is visible from these angles, and a tilt of a few degrees could not be seen. β stays a placeholder (about 2°).
+- **Q6, anything that contradicts the spec:**
+  1. **H1's orientation (Q1).** The placement rule of spec §1 (forward axis = descent yaw − 180°) does not hold. With the hinge on the robot side, the forward axis (hinge → front) points away from the robot. That is roughly the descent direction (fit-half circular mean 160.3°) or the line from the robot base to the laptop (about 192° at the fit-half median closed-lid point). The two differ by 32°, and by eye I cannot tell which is closer (the operator's descent may have a sideways component).
+  2. **Where the fingers end on the closed lid.** If the contact is at the top edge (Q2, first cue), the closed-lid TCP point is 0.17-0.20 m from the hinge (about 80-90 % of the lid length), not at half the lid depth as the spec's placement rule says. If the start angle is larger (second cue), it is nearer the middle. In the main camera at the closed lid the fingertips sit at about 60 % of the lid's image depth from the hinge edge, and perspective makes the true fraction larger.
+  3. **The base's top is bright, not a black keyboard.** Under the open lid the main camera sees a pale-blue and white rectangle with a dark border and white patches at the two front corners (check with the lab: a sheet or cover on the keyboard?). It does not change the scene as specified, unless it is a plate of some thickness between lid and base (check). It matters for rendering (WP 3.1).
+  4. Not seen in these three episodes: the laptop taped down or on a mat (it stands on the bare wooden table; the red tape marks the outline of its rear-left corner); the base sliding (the battery stays at the red corner mark from frame 1 to the closed lid); a second contact.
+  5. The WP 6.3 side-camera onset comes 19-26 frames after the contact by eye, consistent with its region's known lag.
+
+**H1 does not hold.** Its start angle (45-55°) is compatible with what I saw, but its orientation is reversed: the front faces away from the robot and the lid leans away from it. So the fingers move *away* from the hinge horizontally (while they slide toward it along the lid); H1's "the fingers move toward the hinge, so the lid leans toward the robot" is wrong. Fit-half numbers recomputed for H1 (17 descents found): descent start (−364, −95, 239) mm, closed-lid TCP point (−394, −83) mm, `z_lowest` 31.3 mm, horizontal shift 33 mm, 9.8° from vertical, descent yaw circular mean 160.3° (std 13.0°, n = 16).
+
+**Decisions after Step 0b (you, 2 Dec; all placeholders, `source: placeholder` in the config; also in `open_items_and_deviations.md`, O2, O31 and the WP 2.3 table):**
+1. Forward axis (hinge → front) = the fit-half circular-mean descent yaw, **160.3°**. The 192° base-to-laptop direction is not used, except for a second, report-only run of the R1 replays; their results must not choose between the two.
+2. The closed-lid TCP point (−0.394, −0.083 m) lies on the lid's centre line at **f · L from the hinge, f = cos θ₀ + s/L** (s = 33 mm, the fit-half horizontal shift; ≈ 0.86 with the defaults), computed from the config values, not hard-coded. New test: the scripted path meets the lid's top edge within 5 mm at θ₀.
+3. Start lid angle **θ₀ = 45°**. The nominal D405 field of view is not used for anything.
+4. Gripper yaw: the fingers close **along the hinge line**.
+5. O2 gets a lab question: the bright cover on the base's top. The deviations record that H1 had the orientation reversed and that Step 0b caught it before any test.
+
+**Menagerie (2 Dec).** `external/mujoco_menagerie` (gitignored, sparse) is at commit **`79a68d43c43bf2a2b281495be4c0fe7759506db2`** (27 Nov 2026). Copied unchanged to `src/twin/assets/robotiq_2f85/`: `2f85.xml`, the 8 meshes (`assets/*.stl`, 3.2 MB), `LICENSE` (BSD-2-Clause, ROS-Industrial 2013); sha256 identical to the clone; nothing else. Checked with MuJoCo 4.0.1 on that copy (scratch, before any test):
+- ctrl 229 (the measured closed position) gives a driver angle of 0.7203 rad (the spec's 0.8 · 229/255 ≈ 0.72), but the two pads are then **6.4 mm apart**; they touch only at ctrl 255 (−0.03 mm, driver 0.78 rad). The real taped fingers touch at 228-230, so Menagerie's actuator map does not match the real position at closure (the spec's "(check)").
+- The lowest collision point of the closed gripper is the pad tip, 173.7 mm from the model's root (173.5 mm at ctrl 255). With the TCP at the fingertip (0.18 m) the mount offset would be about **6 mm**, not the expected ~20 mm (if the root is the mount face; to confirm in the bake).
+
+**Dry-friction creep (spec §4), measured first, before any scene or prior code** (scratch model: a fixed base tilted by β = 2°, the lid as a 0.5 kg box with l_c = 0.111 m on a hinge with `frictionloss` and damping 0.1; `implicitfast`, elliptic cones, timestep 1/480 s; MuJoCo 4.0.1). Hold requirement of the default geometry: max over [15°, 45°] of m g l_c |cos(θ − β)| = **0.5305 N·m** (at 15°). Motion of the lid's top edge over 5 s after a 0.5 s settle (A2 allows 1e-6 m):
+
+| Setting | Creep in 5 s |
+|---|---|
+| MuJoCo defaults, frictionloss 1.0, 1.2 or 1.5 × the requirement | **59-104 mm** (the same at 1.2 and 1.5 ×: it comes from the soft friction constraint, not from the limit) |
+| `solreffriction` 0.004 s | 11-15 mm |
+| `solimpfriction` 0.99-0.9999 (dmin) | 0.05-7 mm |
+| **`noslip_iterations` 10 or 100** | **0 (bitwise)**, at 45° and at 15° |
+
+So `noslip_iterations` acts on joint `frictionloss` in 4.0.1 (the spec's check). Above the limit, noslip still lets the lid slip, but it holds a little beyond it, and more so at larger angles (gravity torque / frictionloss at which the lid still held for 2 s): up to 1.01 at 15°, 1.05 at 45°, 1.10 at 60°; at 1.2 and above it always fell (e.g. 1.25 at 15°: 56° in 2 s). No measurable cost on this small model (1.4 µs per step with or without). Not yet checked: the full scene with contacts.
+
+**Your answers (2 Dec, after the creep report):**
+- **Creep remedy:** `noslip_iterations = 10`, a recorded numerical setting; the scene and `ParamPrior` are built on it. `ParamPrior` keeps the analytic hold test, which is conservative relative to the simulator (the simulator holds 1-10 % beyond it). noslip also acts on contact friction, so the scripted close reports how far the finger contact slides along the lid (the real fingers slide), and A1's base-displacement criterion guards against the lid or the base being dragged. R3 reports the wall time per 32-frame chunk with and without noslip.
+- **A6, start angle:** the "moves" half (≤ 0.8 × the requirement, > 1° within 2 s) starts at θ_hold,min = 15°, where the requirement binds; at θ₀ = 45° the gravity torque is only 0.75 × the requirement, so a 0.8 × draw holds there by physics. The "holds" half is A2 from the reset state as written, plus the same 5 s hold check at 15° (stricter).
+- **Scripted path:** the spec's §6 path was over-determined (start over the top-edge point, 10° from vertical, and the closed-lid end point together): from over the top edge at 10° it passes 11.4 mm beyond the edge at the edge's height, so the fingers would miss the lid. Now one straight line through the top edge at θ₀ and the closed-lid point (f · L, `z_lowest`), extended up to 238 mm; its angle follows from θ₀, f and `z_lowest` (11.0° from vertical with the defaults; it starts 12.6 mm behind the edge), 3.5 s. Since the path passes through the top edge by construction, the geometric 5 mm test is replaced by a simulated one: in the scripted close, the first finger-lid contact occurs within 5 mm of the lid's top edge, and the lid has not moved before it (A1's causality part).
+- **Not asked, kept as the spec says (my reading):** the gripper is baked at ctrl 229 (driver 0.72 rad), so the pads stay 6.4 mm apart; the tape's thickness is not modelled (§1's decision row, not §2.2's "thickened by the tape").
+
+WP 6.1 is closed with one failed threshold, accepted on 1 Dec (V14). Phase 1 (WP 1.1 to WP 1.5), WP D.1, D.2 and WP 2.2 are closed (WP 2.2 committed as `ebdfe82`); the WP 1.1 Windows checks are listed under open problems. The data onboarding (`9d6bfcc`) and WP 6.1 (`86edbd9`) are pushed. The first CI run after the push of D.1 and D.2 was not visible from here (`gh` is not installed): check it in the Actions tab (O15, V18, V19).
+
+**Implementation (2 Dec, after your answers).** `configs/twin_laptop_scene.json` (every leaf: value, unit, source, item; derived values computed in code: base thickness, f, the default hinge friction, the battery height, the timestep, the mount offset); `twin.scene` (config, records, hold condition, placement, `LaptopScene`, `ParamPrior`, `scripted_close`, `replay_measured_joints`); `twin.gripper` and `scripts/make_twin_gripper_mjcf.py` (the bake, `src/twin/assets/robotiq_2f85_closed.xml`); `probe_feasible`/`propose_probes` with `scene` (`TABLE_COLLISION`); `scripts/twin_scripted_close.py`, `scripts/twin_replay_demos.py`.
+- Default ψ: hinge frictionloss 1.5 × 0.5305 = 0.796 N·m, damping 0.1 N·m·s/rad, lid 0.5 kg with its COM at 0.5 L, base 2.0 kg, μ finger-lid 0.6, μ base-table 0.6 (all placeholders). Friction by geom priority (gripper 2, laptop 1, table 0; MuJoCo 4.0.1 uses the higher priority's friction and the maximum at equal priority, checked).
+- **Numerical settings chosen (recorded in the config, not part of ψ):** 30 Hz × 16 substeps (1/480 s); `implicitfast`; elliptic cones; `impratio` 1; **`noslip_iterations` 10, `noslip_tolerance` 0**; contact solref (0.005 s, 1), solimp (0.9, 0.95, 0.001, 0.5, 2); hinge armature 1e-4 kg·m²; arm: armature 0.5 kg·m², **position servo kp 5000 N·m/rad plus a velocity servo kv 100 N·m·s/rad on the feed-forward velocity**, gravity compensation on the six links and the gripper; settle 0.5 s after a 1 mm drop; `filterparent` disabled, so only the explicit `<exclude>` keeps lid and base apart.
+- **Gripper bake:** driver 0.7203 rad at 229/255, pads 6.41 mm apart; Menagerie's root is the mount face (lowest base_mount-mesh point at z = 0.000 mm); lowest fingertip 173.69 mm from it, on the tool axis; **mount offset 6.31 mm**; mass 1.053 kg; gripper yaw 19.0° about the tool axis.
+
+**Tests written first, shown failing:** `tests/test_twin_scene.py` collection failed (`ImportError: cannot import name 'gripper' from 'twin'`). Before implementing, I changed one of my test checks: A8's "lowest fingertip at TCP + tip offset" compared 3D points, but the lowest part is a face; it now compares along the tool axis and checks separately that the face's centroid lies on the axis. First implementation run: 21 passed, 6 failed:
+- three bugs in my tests (the path test read frame 1 as the start; A1's causality measured the lid against the requested θ₀ instead of the settled start; the reset test allowed 0.1°, but the reset's 1 mm drop turns the lid 0.35°, V32), and one MuJoCo API slip (`body_gravcomp`); fixed in the tests, no criterion touched;
+- A2 (4.7e-6 m) and A6 (8.3e-6 m at 1.2 ×): a lid creep left by noslip. It did not depend on hinge damping, integrator, iterations (10-200) or the friction margin (the same at 3 ×); MuJoCo's default `noslip_tolerance` (1e-6) stopped noslip early: 1e-12 left 4e-10 m, **0 leaves 1.7e-18 m**. Chosen: tolerance 0 (numerical, recorded);
+- A7: episode 24 touches the placeholder lid before its descent start; asked; you decided the frame set (below).
+
+**Creep in the full scene, added to the table above** (draw 7 of the A2 seed, frictionloss 1.064 × the requirement; default ψ): `noslip_tolerance` 1e-6 (default): 4.2e-6 rad/s, A2 motion 4.7e-6 m (default ψ 1.9e-7 m); 1e-12: 4.3e-10 m; **0: 1.7e-18 m** (default ψ 3.5e-18 m).
+
+**Acceptance (spec §7, fixed before the first run; twin subset 323 passed):**
+
+| # | Criterion | Result |
+|---|---|---|
+| A1 | final lid ≤ 2°; base ≤ 5 mm, ≤ 2°; penetration ≤ 2 mm; lid ≤ 0.1° before contact; first contact ≤ 5 mm from the top edge (added 2 Dec) | −0.001°; 0.009 mm, 0.0001°; 0.121 mm; 0 (bitwise); 0.03 mm; lid and base never touch: **passes** |
+| A2 | every body ≤ 1e-6 m in 5 s, default ψ + 20 draws | 1.4e-17 m: **passes** |
+| A3 | bitwise qpos, qvel in the same and a fresh process | equal: **passes** |
+| A4 | 200 draws: no NaN/Inf or instability; penetration ≤ 2 mm; lid ≤ 10 rad/s; base ≤ 1 m/s | none; 0.276 mm; 1.93 rad/s; 0.122 m/s: **passes**. Report only: 200/200 close (≤ 2°) |
+| A5 | 1/960 s: final ≤ 0.5°, matched frames ≤ 1° | 0.0068°, 0.22°: **passes** |
+| A6 | ≥ 1.2 × passes A2 (and holds 5 s at 15°); ≤ 0.8 × moves > 1° in 2 s from 15° (5 draws × 4 factors) | 1.2 × and 3 ×: 0 at θ₀ and at 15°; 0.5 × and 0.8 ×: 15.1-15.3° (to closed): **passes** |
+| A7 | episodes 4, 14, 24, frames before the descent start and before the twin's first contact: median ≤ 0.5 mm, max ≤ 2 mm | n 225: median 0.078 mm, max 1.01 mm (ep 4: 74 frames, 0.086 / 0.41; ep 14: 46, 0.109 / 0.78; ep 24: 105, 0.066 / 1.01): **passes** |
+| A8 | baked = Menagerie at rest ≤ 0.1 mm; lowest fingertip at TCP + tip offset ≤ 0.1 mm | 6.1e-7 mm; 3.3e-7 mm along the axis (1.4e-14 mm off it): **passes** |
+| A9 | 1 cm below the table → `TABLE_COLLISION`; 1 cm above → feasible; only the lid → feasible | as stated (the lid path does penetrate the lid): **passes** |
+| A10 | flag on exactly the frames outside the band; rollout bitwise equal | frames 5, 6, 7, 9, 20 (228/255 inside, 227/255 outside); qpos, qvel and the gripper geoms equal: **passes** |
+
+**Your decision on A7 (2 Dec):** the frames before the descent start and before the twin's first laptop contact, as the spec's "no laptop contact" intended. All frames before the descent start would fail (n 245, max 2.94 mm in episode 24's contact frames). Report only, as you asked: those 20 contact frames have a TCP error median 0.30 mm, max 2.94 mm, with a finger-lid force up to 60.6 N; kp and kv unchanged (O36).
+
+**Scripted close (default ψ, `scripts/twin_scripted_close.py`):** 116 frames (101 moving, 15 held), 11.96° from vertical; settled start 44.647°. The finger contact slides 43.3 mm along the lid (222.0 → 178.7 mm from the hinge) while the TCP moves 32.6 mm horizontally, so noslip does not glue the fingers. Report only, servo under load (80 contact frames): TCP error median 0.074 mm, max 0.83 mm; finger-lid force median 2.6 N, max 41.8 N; free frames ≤ 0.041 mm. 26 PNG frames in `outputs/wp23/scripted_close/` (cameras `overview`, `side_approx`, hand-placed).
+
+**R1 (report only, `scripts/twin_replay_demos.py`; measured joints, each laptop placed from its own WP 6.3 descent, default ψ, θ₀ 45°):**
+
+| Episode | Final lid (min) | Twin's first contact / by eye / side-camera onset | TCP at the lowest frame: twin / `z_lowest` | Base | Penetration | In contact: TCP error max; force max; slide |
+|---|---|---|---|---|---|---|
+| 4 (173.1°) | 0.74° (0.74°) | 119 / 120 / 142 | 35.5 / 35.3 mm | 0.00 mm | 0.054 mm | 0.63 mm; 23.7 N; 45.7 mm |
+| 14 (148.1°) | −0.40° (−0.64°) | 75 / 78 / 104 | 30.7 / 28.8 mm | 0.01 mm | 0.072 mm | 2.26 mm; 31.9 N; 48.6 mm |
+| 24 (177.2°) | −0.40° (−0.65°) | **107** / 124 / 143 | 31.2 / 30.5 mm | 0.03 mm | 0.113 mm | 2.94 mm; 60.6 N; 42.4 mm |
+
+- The lid closes in all three. Episode 24's early contact is a placeholder-geometry finding (O31): the placeholder top edge sits at 186.9 mm, the real contact was at 157 mm (frame 124), so that lid started lower than 45°.
+- Episode 14's real TCP goes 1.9 mm below the twin's closed lid (28.8 vs 30.7 mm): the servo is blocked there (O36). Negative lid angles: the joint limit is soft under 30-60 N (V31).
+- **Second run, forward axis 192° (report only; not used to choose):** episodes 4 and 14 change little (final 0.76° and −0.40°; contact frames unchanged). Episode 24: the base is dragged **44.8 mm** and turned 0.50°, the contact slides only 3.9 mm, the force reaches 82.6 N, TCP error up to 3.76 mm.
+- 140 PNG frames in `outputs/wp23/replay/`.
+
+**R2:** prior rejection rate 0 of 1000 draws: the hinge friction is drawn as a factor ≥ 1 of each draw's own requirement, so the analytic test never rejects (it does when the factor range goes below 1; tested).
+
+**R3 (lab PC CPU, Intel i7-14700, one thread; 32-frame chunks of the scripted close, 3 runs, 9 chunks):** with noslip (10, tolerance 0) **27.4 ms** per chunk (21.3-33.1); without noslip 24.4 ms (19.9-27.5): noslip costs about 12 %. Θ needs K · M runs per chunk.
+
+**Deliberate-break checks** (each applied to `src/twin/scene.py`, the targeted tests run with `python -B` and `PYTHONDONTWRITEBYTECODE=1` after removing `src/twin/__pycache__`, then restored; sha256 checked):
+
+| Break | Caught by |
+|---|---|
+| no gravcomp (arm and gripper) | A7 |
+| hinge frictionloss 0.5 × the requirement | A2 |
+| hinge axis sign flipped | A1 |
+| lid-base exclude removed | A1, **only through the added "lid and base never touch" check**: without it, A1's numbers and A4 still pass (the lid then rests on the base by contact) |
+| tip offset +1 cm in the mount | A8 |
+| servo targets zero-order hold | A7 |
+| table filter that also counts the lid | A9 |
+| gripper flag off by one frame | A10 |
+| a commanded opening that moves the pads 1 mm | A10 (through the added gripper-geometry comparison; the pads are massless) |
+| noslip off (added) | A2 |
+| noslip tolerance back to 1e-6 (added) | A2 |
+| no velocity feed-forward (added) | A7 |
+| **control:** the same zeros spelled out | **not caught** (28 passed) |
+
+**Checks (2 Dec, final):** twin subset 323 passed (292 + 6 for the WP 6.3 fix + 28 for WP 2.3 − 3 placeholder tests replaced); docs 24 passed; `mkdocs build --strict` no warning; `make_code_deps.py --check` up to date; book 83 pages, no error or undefined reference, the same 10 box warnings; `ruff check` and `ruff format --check` clean on the new and changed files.
+
+Docs: `docs/code/` (`files.md`: `twin.scene` rewritten, `twin.gripper` new, `twin.probes`, three scripts; `types.md`, `flows.md`, `layout.md`, `testing.md`, `deps.md`, API page `twin.gripper`), `mkdocs.yml`; `open_items_and_deviations.md` (O2, O27, O31, O32 updated; new O33-O36, V30-V32; the WP 2.3 table in §2); roadmap §3 (WP 2.3 replaced by a pointer to the spec); book chapters 04 (the scene, rewritten) and 06 (six decisions of 2 Dec).
+
+**WP 6.3 fix: circular statistics of the descent yaw (`wp23_scene_spec.md` Step 0a). Done (2 Dec).** Committed as `90bc362` (by you), before WP 2.3's commit.
 - `twin.lid_descent.circular_stats` (new): mean = atan2(mean sin, mean cos) in (−180°, 180°], std = sqrt(−2 ln R), R the length of the average unit vector; median, min and max of the yaws unwrapped to the mean ± 180° (my choice: the spec fixes only the mean and std; the keys stay the same). `group_stats` (new, the pooling that was inline in `run_lid_geometry`) uses it for `CIRCULAR_KEYS` = {`descent_yaw_deg`}; every other quantity stays linear.
 - Test first: yaws (179, −179, 177, −177) must give 180° ± 0.01° and std ≈ 2° (exactly 2.24°). Shown failing twice: first on the missing names; then, with the old linear pooling moved unchanged into `group_stats`, on the linear mean (`assert 180.0 <= 0.01`: the mean was 0.0). Six tests added (30 in the file), including the wiring through `run_lid_geometry` and `--restat`.
 - `scripts/laptop_geometry_from_demos.py --restat` recomputed `outputs/wp63/geometry.json`'s statistics from `episodes.csv`, without re-running the detection; it refuses if any linear statistic differs from the stored one. Result (the rest of the file identical apart from a note):
@@ -489,12 +628,15 @@ Acceptance (1 mm / 0.1 deg): met by a wide margin; the solver tolerance is 1e-6.
 
 ## In progress
 
-Nothing half-done. WP 6.3 is closed (run 2 passes its criterion; run 1's failures stay on record).
-
-WP 6.1 is closed with one failed threshold, accepted on 1 Dec (V14). Phase 1 (WP 1.1 to WP 1.5), WP D.1, D.2 and WP 2.2 are closed (WP 2.2 committed as `ebdfe82`); the WP 1.1 Windows checks are listed under open problems. The data onboarding (`9d6bfcc`) and WP 6.1 (`86edbd9`) are pushed. The first CI run after the push of D.1 and D.2 was not visible from here (`gh` is not installed): check it in the Actions tab (O15, V18, V19).
+Nothing half-done. WP 2.3 is staged as one commit; the WP 6.3 fix is committed (`90bc362`). WP 6.3 is closed.
 
 ## Open problems
 
+- **WP 2.3 (2 Dec, done), open problems:**
+  - **The spec file in the repo is still the 15:44 version** (no "Step 0 outcome", the old §1 placement and lid-angle rows): your updated copy did not reach `docs/thesis/wp23_scene_spec.md`. The decisions are recorded here, in the config and in `open_items_and_deviations.md`; copy the updated spec before the commit.
+  - **Your decisions pending:** the servo yields under load (O36; kp, kv unchanged); bake at 229 or 255 (O35); θ_hold,min (O33); the tape during E4 (O35, lab).
+  - **Placeholder geometry:** episode 24's lid started lower than 45° (O31): the per-episode lid angle comes from WP 3.2; the mount offset implied by the TCP is 6.31 mm (O34, lab); the soft joint limit (V31); the reset drop turns the lid 0.35° (V32); noslip's over-hold band (V30).
+  - **The session has not been run with a scene** (`TwinSession` with `LaptopScene`): the call path exists (`docs/code/flows.md`), the integration with Θ is T7.
 - **WP 6.3 (1 Dec, closed), open problems:**
   - **The hinge is not measured** (O31): it needs the lid angle per frame from the calibrated side camera (WP 3.3, after O28). Until then the twin's laptop uses the PSREF dimensions (O2).
   - **The closed-lid check cannot separate the table height from the TCP-to-fingertip offset** (both move the gap 1:1). The table height is requested from the lab (O2); the fingertip offset needs the 2F-85 drawing and the mount (O27).
@@ -572,6 +714,11 @@ WP 6.1 is closed with one failed threshold, accepted on 1 Dec (V14). Phase 1 (WP
 - **The trust subset needs `PYTHONPATH=third_party/rlinf_runtime`:** `test_algorithms_contracts_rewards.py` imports `rlinf.rewards` (O14).
 
 ## Exact next step
+
+**After WP 2.3 (2 Dec):**
+1. You: copy the updated `wp23_scene_spec.md` into `docs/thesis/` (the repo still has the 15:44 version) and `git add` it; commit the staged WP 2.3 (message in the chat); push.
+2. Your decisions: O36 (the servo yields under load: kp, kv), O35 (bake at 229 or 255; the tape during E4), O33 (θ_hold,min).
+3. Next WP (CPU): **WP 3.4 + WP 6.2**, the controller stage before the scene (lag range 0-10 frames from the fitted 6; V29 as report only). The scene now provides τ_S for `propose_probes` and the table part of A_feas; WP 3.1 (cameras, masks) and WP 3.2 (initialiser: the per-episode lid angle, O31) follow.
 
 **After WP 6.3 (1 Dec):**
 1. You: review and push the WP 6.3 commit (Step 0 included).

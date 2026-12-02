@@ -2,8 +2,9 @@
 
 Works today in kinematics-only mode (``scene=None``): actions -> checks -> EEF targets -> IK, which
 already gives the reachability statistic of guide section 3 (share of chunks where IK fails, hits
-a limit, exceeds joint speed or flips branch). Physics, rendering and comparison are added as T3,
-T4 and the comparison step land; until then those calls raise NotImplementedError.
+a limit, exceeds joint speed or flips branch). With a ``twin.scene.LaptopScene`` (T3, WP 2.3) the
+chunk's joint targets also drive the physics (not yet run through this class); rendering and
+comparison come with T4 and the comparison step and raise NotImplementedError until then.
 """
 
 from __future__ import annotations

@@ -6,7 +6,7 @@ a box gives the data passed, with shapes for one chunk. Dashed boxes are not imp
 ## One chunk through the twin (today: kinematics only)
 
 The path every chunk will take in training. It is what `TwinSession.step_chunk` runs today; once
-T3 exists, the dashed call adds the physics.
+a scene is attached (T3, WP 2.3), the dashed call adds the physics; the session has not been run with a scene yet.
 
 ```mermaid
 flowchart TD
@@ -24,7 +24,7 @@ flowchart TD
     dls["ik_dls(T_BE[i], q_prev)<br/>64 times, each seeded with the previous solution"]
     inner["fk · pose_error (so3_log) · jacobian (joint_frames) · SVD"]
     br["branch_of(q_i)<br/>flags: converged, at limit, speed, branch switch, σ_min"]
-    sc["scene.step_chunk(q, gripper)<br/>only if a scene is attached (T3, skeleton)"]:::planned
+    sc["scene.step_chunk(q, gripper)<br/>only if a scene is attached (T3, WP 2.3: first-order hold, 16 substeps)"]:::planned
     ss --> a2j
     a2j --> chk
     a2j --> e2t

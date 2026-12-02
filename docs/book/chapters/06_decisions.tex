@@ -7,7 +7,7 @@ Every departure from the plan, with what the plan says, what was done instead, w
 was approved, is tracked in \code{docs/thesis/open\_items\_and\_deviations.md}. ``The plan'' means,
 in order of precedence, the proposal (\cref{ch:proposal}), the data-free roadmap, the implementation
 plan and the detailed guide. This chapter lists only the decisions marked \emph{Approved} there,
-as of 1 December 2026.
+as of 2 December 2026.
 
 \section{Approved decisions}
 
@@ -74,6 +74,20 @@ dimensions are the spec sheet's, and the closed-lid height is checked against th
 Method & Every work package that runs on real data starts with a look at 2--3 real episodes before
 its synthetic tests are written, so that the tests do not encode the specification's assumptions.
 & 1 Dec\\
+WP 2.3 (O31) & The laptop's hinge is on the robot's side (Step~0 on episodes 4, 14, 24; the
+specification had it reversed). Placeholders until WP~3.2/3.3: forward axis = the fitting half's
+circular-mean descent direction ($160.3^\circ$); the closed-lid TCP point at $f L$ from the hinge,
+$f=\cos\theta_0+s/L$; start angle $\theta_0=45^\circ$; the fingers close along the hinge line. & 2 Dec\\
+WP 2.3 (O27) & The gripper is MuJoCo Menagerie's Robotiq 2F-85 baked closed into one rigid body;
+a commanded opening is flagged, not simulated (the real fingers are taped shut). & 2 Dec\\
+WP 2.3 & The scene's servo is a near-ideal tracker; the real controller (lag, gains) is a
+separate stage before the scene (WP~3.4/6.2). & 2 Dec\\
+WP 2.3 & MuJoCo's noslip post-processor removes the dry-friction creep of the hinge (10
+iterations, run to the end); the analytic hold test stays in the prior as the conservative one. & 2 Dec\\
+WP 2.3 & The scripted close is one straight line through the lid's top edge at $\theta_0$ and the
+closed-lid point (the specification's start, angle and end point over-determined it). The hold test
+is checked against the simulation from $\theta_{\text{hold,min}}=15^\circ$, where it binds; the servo
+tracking test uses the frames before the descent and before the twin's first contact. & 2 Dec\\
 \bottomrule
 \end{longtable}}
 

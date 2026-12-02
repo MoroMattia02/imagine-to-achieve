@@ -1,4 +1,7 @@
-"""Tests for the implemented parts of the T3-T7 skeleton; the rest raises NotImplementedError."""
+"""Tests for the implemented parts of the T4-T7 skeleton; the rest raises NotImplementedError.
+
+The scene (T3) has its own tests since WP 2.3: tests/test_twin_scene.py.
+"""
 
 from __future__ import annotations
 
@@ -6,15 +9,7 @@ import numpy as np
 import pytest
 
 from twin.cameras import CameraIntrinsics, project
-from twin.scene import GripperModel, LaptopScene
 from twin.transforms import make_T, rotvec_to_matrix
-
-
-def test_gripper_model_end_values_and_clip():
-    g = GripperModel(closed_value=0.0, open_value=0.08, max_opening=0.085)
-    np.testing.assert_allclose(
-        g.opening([0.0, 0.04, 0.08, -1.0, 1.0]), [0.0, 0.0425, 0.085, 0.0, 0.085]
-    )
 
 
 def test_project_principal_point_and_offset():
@@ -25,11 +20,6 @@ def test_project_principal_point_and_offset():
     uv, z = project(K, T_WC, np.stack([on_axis, off_axis]))
     np.testing.assert_allclose(z, [2.0, 2.0])
     np.testing.assert_allclose(uv, [[320.0, 240.0], [350.0, 240.0]], atol=1e-9)
-
-
-def test_scene_is_a_stub():
-    with pytest.raises(NotImplementedError):
-        LaptopScene().mjcf_xml()
 
 
 def test_session_kinematics_only():

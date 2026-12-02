@@ -23,10 +23,10 @@ with the *unchanged* rotation path ``R_i``. That path is computed with the repo'
 by hand. The rotation and gripper channels of a probe equal those of ``a``.
 
 Admissibility (Step 6.2): ``a~`` must lie in ``A_feas(q)`` (reachable and within the limits;
-the twin also requires the joint speed limit and no branch flip; no table collision comes with
-the scene, WP 2.3), and in ``A_demo`` (``in_demo_range``, a per-channel box, a placeholder until
-the statistics exist). If ``a`` itself is not admissible, or no probe of size eps is, no probe is
-generated and a reason code is returned (Step 6.2: "this is itself logged").
+the twin also requires the joint speed limit and no branch flip; with a ``scene``, no gripper or
+wrist geom in the table, WP 2.3), and in ``A_demo`` (``in_demo_range``, a per-channel box, a
+placeholder until the statistics exist). If ``a`` itself is not admissible, or no probe of size
+eps is, no probe is generated and a reason code is returned (Step 6.2: "this is itself logged").
 
 Read in the code for this WP (not run against data):
 - ``CtrlWorldEnv.chunk_step`` receives raw actions. The Cosmos policy samples in normalised
@@ -75,6 +75,7 @@ JOINT_LIMIT = "joint_limit"
 JOINT_SPEED = "joint_speed"
 BRANCH_SWITCH = "branch_switch"
 OUTSIDE_DEMO_RANGE = "outside_demo_range"
+TABLE_COLLISION = "table_collision"  # a gripper or wrist geom penetrates the table (WP 2.3)
 
 _PROBE_TRANSLATION_FRAMES = ("body", "world", "initial_body")
 
@@ -370,7 +371,11 @@ def null_action(
 
 
 def _feasibility(
-    actions: np.ndarray, eef_state0: np.ndarray, a2j: ActionsToJoints, q0: np.ndarray
+    actions: np.ndarray,
+    eef_state0: np.ndarray,
+    a2j: ActionsToJoints,
+    q0: np.ndarray,
+    scene: object | None = None,
 ) -> tuple[bool, list[str], JointChunk | None]:
     report = check_actions(actions, a2j.check_config)
     if not report.ok:
@@ -386,14 +391,9 @@ def _feasibility(
         reasons.append(JOINT_SPEED)
     if ik.branch_switch.any():
         reasons.append(BRANCH_SWITCH)
+    if scene is not None and scene.table_collision(chunk.q).any():
+        reasons.append(TABLE_COLLISION)
     return not reasons, reasons, chunk
-
-
-def _no_scene_yet(scene: object | None) -> None:
-    if scene is not None:
-        raise NotImplementedError(
-            "the table-collision part of A_feas needs the laptop scene (WP 2.3)"
-        )
 
 
 def probe_feasible(
@@ -407,12 +407,13 @@ def probe_feasible(
 
     Runs ``a2j.step_chunk(eef_state0, actions_tilde, q0)``. Reasons: ``INVALID_ACTION`` (a hard
     action-check error, with its message), ``UNREACHABLE`` (IK did not converge),
-    ``JOINT_LIMIT``, ``JOINT_SPEED``, ``BRANCH_SWITCH``. ``feasible`` equals
-    ``JointChunk.feasible``. The third condition of Step 6.2, no table collision, needs the
-    scene (WP 2.3): passing ``scene`` raises ``NotImplementedError`` until then.
+    ``JOINT_LIMIT``, ``JOINT_SPEED``, ``BRANCH_SWITCH``. Without a scene, ``feasible`` equals
+    ``JointChunk.feasible``. With ``scene`` (a ``twin.scene.LaptopScene``), the third condition
+    of Step 6.2: ``TABLE_COLLISION`` if a gripper or wrist geom penetrates the table anywhere on
+    the joint path (``LaptopScene.table_collision``: kinematics and collision distance only).
+    Touching the lid or the base is not a reason: it is the task.
     """
-    _no_scene_yet(scene)
-    ok, reasons, _ = _feasibility(actions_tilde, eef_state0, a2j, q0)
+    ok, reasons, _ = _feasibility(actions_tilde, eef_state0, a2j, q0, scene)
     return ok, reasons
 
 
@@ -518,9 +519,9 @@ def propose_probes(
 ) -> ProbePlan:
     """All of Step 6.2 for one candidate: admissibility of ``a``, probes, the twin's two directions.
 
-    1. ``a`` must be admissible: valid, in ``A_feas(q0)`` and (if ``stats`` is given) in
-       ``A_demo``; otherwise no probe, with ``ACTION_INVALID``, ``ACTION_INFEASIBLE`` or
-       ``ACTION_OUTSIDE_DEMO_RANGE``.
+    1. ``a`` must be admissible: valid, in ``A_feas(q0)`` (with ``scene``, also no table
+       collision, ``TABLE_COLLISION``) and (if ``stats`` is given) in ``A_demo``; otherwise no
+       probe, with ``ACTION_INVALID``, ``ACTION_INFEASIBLE`` or ``ACTION_OUTSIDE_DEMO_RANGE``.
     2. For each candidate direction (default ``axis_directions``), the probe of size ``eps_m``;
        probes outside ``A_feas(q0) ∩ A_demo`` are dropped and listed in ``rejected``. If none is
        left, ``a`` is within ``eps_m`` of the boundary: no probe, ``NO_ADMISSIBLE_PROBE``.
@@ -528,7 +529,6 @@ def propose_probes(
        probes only, and ``select_directions`` picks the effect and the no-effect direction. With
        a single admissible probe, it is returned alone, with role ``ROLE_EFFECT``.
     """
-    _no_scene_yet(scene)
     a = _check_chunk(actions)
     s0 = _check_state(eef_state0)
     B = smooth_basis(a.shape[0]) if basis is None else _check_basis(basis, a.shape[0])
@@ -542,7 +542,7 @@ def propose_probes(
         return ProbePlan(tuple(probes), reason, tuple(rejected), len(cands), checked)
 
     def admissibility(actions_x: np.ndarray) -> list[str]:
-        _, reasons, chunk = _feasibility(actions_x, s0, a2j, q0)
+        _, reasons, chunk = _feasibility(actions_x, s0, a2j, q0, scene)
         if checked and chunk is not None:
             if not in_demo_range(actions_x, stats, ctrl_states=chunk.eef.ctrl_states):
                 reasons.append(OUTSIDE_DEMO_RANGE)
