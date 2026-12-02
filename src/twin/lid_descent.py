@@ -472,6 +472,57 @@ def _stats(x) -> dict:
     }
 
 
+# Pooled quantities that are directions in degrees: averaged on the circle (``circular_stats``).
+CIRCULAR_KEYS = frozenset({"descent_yaw_deg"})
+
+
+def circular_stats(x) -> dict:
+    """Statistics of directions in degrees; ``None`` and NaN are left out (WP 6.3 fix, 2 Dec).
+
+    Each direction is a unit vector (cos a, sin a); R is the length of their average (1 when all
+    directions agree, 0 when they cancel). Returns ``n``; ``mean`` = atan2(mean sin, mean cos) in
+    (-180, 180]; ``std`` = sqrt(-2 ln R), the circular standard deviation, in degrees; ``R``; and
+    ``median``, ``min``, ``max`` of the directions unwrapped to ``mean`` +- 180, so they may lie
+    outside (-180, 180] (e.g. 177 and 183 around a mean of 180). Linear statistics of directions
+    near +-180 are meaningless: 179 and -179 average to 0.
+    """
+    a = np.asarray([v for v in x if v is not None and np.isfinite(v)], dtype=np.float64)
+    if a.size == 0:
+        nan = math.nan
+        return {"n": 0, "mean": nan, "std": nan, "R": nan, "median": nan, "min": nan, "max": nan}
+    rad = np.radians(a)
+    c, s = float(np.mean(np.cos(rad))), float(np.mean(np.sin(rad)))
+    R = min(math.hypot(c, s), 1.0)
+    mean = math.degrees(math.atan2(s, c))
+    if mean <= -180.0:
+        mean += 360.0
+    std = math.degrees(math.sqrt(-2.0 * math.log(R))) if R > 0.0 else math.inf
+    unwrapped = mean + (a - mean + 180.0) % 360.0 - 180.0
+    return {
+        "n": int(a.size),
+        "mean": mean,
+        "std": std,
+        "R": R,
+        "median": float(np.median(unwrapped)),
+        "min": float(unwrapped.min()),
+        "max": float(unwrapped.max()),
+    }
+
+
+def group_stats(values: list[dict[str, float | None]]) -> dict[str, dict]:
+    """Pooled statistics per quantity over episodes (one dict of values per episode).
+
+    Directions (``CIRCULAR_KEYS``) use ``circular_stats``; everything else is linear (``n``,
+    ``mean``, ``std`` with ddof 1, ``median``, ``min``, ``max``). A missing key or ``None`` is
+    left out.
+    """
+    keys = sorted({k for v in values for k in v})
+    return {
+        k: (circular_stats if k in CIRCULAR_KEYS else _stats)([v.get(k) for v in values])
+        for k in keys
+    }
+
+
 def _episode_values(ep: EpisodeDescent) -> dict[str, float | None]:
     s = ep.segment
     vals: dict[str, float | None] = {"camera_offset_frames": ep.camera_offset}
@@ -546,9 +597,7 @@ def run_lid_geometry(
     groups = {}
     for group in ("fit", "calibration", "all"):
         eps = [ep for ep in episodes if group == "all" or ep.half == group]
-        values = [_episode_values(ep) for ep in eps]
-        keys = sorted({k for v in values for k in v})
-        groups[group] = {k: _stats([v.get(k) for v in values]) for k in keys}
+        groups[group] = group_stats([_episode_values(ep) for ep in eps])
         groups[group]["episodes"] = {"n": len(eps), "found": sum(ep.segment.found for ep in eps)}
 
     found = [ep for ep in episodes if ep.segment.found]

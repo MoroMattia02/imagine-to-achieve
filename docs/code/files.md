@@ -332,6 +332,7 @@ camera.
 | `LidAssumptions`, `closed_lid_gap(z, tool_z_z, a)`, `gap_variants(a)` | the consistency check: fingertip height on the closed lid minus `table_z + thickness` (PSREF T430); the table height and tip offset ±1 cm, the thickness range |
 | `region_change(frames, windows)`, `OnsetRule`, `lid_onset(signal)` | side camera, report only: mean change of a fixed region against a reference frame (brightness removed), in one pass over the stream; the first sustained rise above 3 × the baseline |
 | `Criteria`, `run_lid_geometry(data, split, video=None)` → `LidReport` | every episode: descent, closed-lid gaps, camera onset; statistics per split half; the criterion (descent found in ≥ 35 of 40); `to_json()` |
+| `group_stats(values)`, `circular_stats(x)`, `CIRCULAR_KEYS` | pooled statistics per quantity; directions (the descent yaw) on the circle: mean = atan2(mean sin, mean cos), std = sqrt(−2 ln R), median/min/max unwrapped to the mean ± 180° (WP 6.3 fix, 2 Dec) |
 
 ## Scripts
 
@@ -343,5 +344,5 @@ camera.
 | `scripts/make_code_deps.py` | the generated block of [deps.md](deps.md); `--check` fails if it is stale |
 | `scripts/inspect_laptop_data.py` | data onboarding (30 Nov): prints the facts of `docs/thesis/data_inventory.md`; `--frames` extracts first frames and previews (read-only) |
 | `scripts/check_laptop_demos.py` | WP 6.1 on the real data: `check_layout` with ffmpeg, `run_demo_check`, `outputs/wp61/` (report, CSV, four plots); `--write-split` stored the split once |
-| `scripts/laptop_geometry_from_demos.py` | WP 6.3 on the real data: `run_lid_geometry` with the side camera streamed once, `outputs/wp63/` (`geometry.json`, CSV, plots); `--no-video` |
+| `scripts/laptop_geometry_from_demos.py` | WP 6.3 on the real data: `run_lid_geometry` with the side camera streamed once, `outputs/wp63/` (`geometry.json`, CSV, plots); `--no-video`; `--restat` recomputes `geometry.json`'s statistics from the CSV (no detection, refuses if a linear statistic differs) |
 | `scripts/make_book_figures.py` | four figures of the book's FPO chapter, as PDF, into the folder given (CI: `docs/book/figures`) |

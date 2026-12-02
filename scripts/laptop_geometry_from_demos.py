@@ -3,6 +3,7 @@
 
     python scripts/laptop_geometry_from_demos.py              # descent, closed lid, side camera
     python scripts/laptop_geometry_from_demos.py --no-video   # skip the side camera
+    python scripts/laptop_geometry_from_demos.py --restat     # pooled statistics from the CSV
 
 Reads ``laptop_data/dataset/close_desktop_lerobot_joint_3cam`` (read-only; the measured joints of
 the joint backup and the side-camera video ``d405_1``, streamed once with the system ffmpeg) and
@@ -12,6 +13,11 @@ writes ``outputs/wp63/`` (gitignored): ``geometry.json`` (per-episode and pooled
 found in >= 35 of 40) was fixed before the first real run; the side camera is report only.
 Exit code 0 only if the criterion passes. No hinge estimate: the path shows neither the hinge
 nor the contact (``twin.lid_descent``).
+
+``--restat`` (WP 6.3 fix, 2 Dec) does not run the detection or read the dataset: it recomputes
+``geometry.json``'s pooled statistics (``groups``) from ``episodes.csv`` with the current
+``twin.lid_descent.group_stats`` (circular for the descent yaw), refuses if any linear statistic
+differs from the stored one, and rewrites ``geometry.json`` with a note.
 """
 
 from __future__ import annotations
@@ -51,7 +57,7 @@ REPORTED = (
     ("tilt_deg", "descent from vertical [deg]"),
     ("straightness_rms_mm", "RMS from a straight line [mm]"),
     ("horizontal_shift_mm", "horizontal shift [mm]"),
-    ("descent_yaw_deg", "horizontal direction, yaw [deg]"),
+    ("descent_yaw_deg", "horizontal direction, yaw (circular) [deg]"),
     ("camera_offset_frames", "camera onset - descent start [frames]"),
 )
 
@@ -96,8 +102,12 @@ def print_report(rep: ld.LidReport) -> None:
 
 
 def write_outputs(out: Path, rep: ld.LidReport, extra: dict) -> list[Path]:
+    return [*write_tables(out, rep.to_json() | extra), *plots(out, rep)]
+
+
+def write_tables(out: Path, blob: dict) -> list[Path]:
+    """``geometry.json`` (the whole report) and ``episodes.csv`` (one row per episode)."""
     out.mkdir(parents=True, exist_ok=True)
-    blob = rep.to_json() | extra
     (out / "geometry.json").write_text(json.dumps(blob, indent=1, allow_nan=True))
     cols = [
         "episode", "half", "eval", "found", "reason", "start_frame", "end_frame", "lowest_frame",
@@ -119,7 +129,55 @@ def write_outputs(out: Path, rep: ld.LidReport, extra: dict) -> list[Path]:
                  r["horizontal_shift_mm"], r["descent_yaw_deg"], r["camera"]["onset_frame"],
                  r["camera"]["offset_frames"]]
             )  # fmt: skip
-    return [out / "geometry.json", out / "episodes.csv", *plots(out, rep)]
+    return [out / "geometry.json", out / "episodes.csv"]
+
+
+def _csv_number(text: str) -> float | None:
+    return None if text == "" else float(text)
+
+
+def restat(out: Path) -> list[str]:
+    """Recompute ``geometry.json``'s ``groups`` from ``episodes.csv``; return the changed keys.
+
+    The detection is not re-run. Each episode's values are rebuilt as ``run_lid_geometry`` builds
+    them (the camera offset for every episode; the rest for found descents only) and pooled with
+    ``twin.lid_descent.group_stats``. Every linear statistic must equal the stored one (relative
+    1e-12; NaN equals NaN), else ``ValueError`` and nothing is written: the CSV and the JSON must
+    come from the same run. The circular ones (``CIRCULAR_KEYS``) replace the stored ones.
+    """
+    blob = json.loads((out / "geometry.json").read_text())
+    with open(out / "episodes.csv", newline="") as f:
+        rows = list(csv.DictReader(f))
+    keys = [k for k in blob["groups"]["all"] if k not in ("episodes", "camera_offset_frames")]
+    values = []
+    for r in rows:
+        v: dict[str, float | None] = {"camera_offset_frames": _csv_number(r["offset_frames"])}
+        if r["found"] == "True":
+            v |= {k: _csv_number(r[k]) for k in keys}
+        values.append((r["half"], v))
+
+    def same(a: float, b: float) -> bool:
+        return (math.isnan(a) and math.isnan(b)) or math.isclose(a, b, rel_tol=1e-12, abs_tol=0)
+
+    changed: set[str] = set()
+    groups = {}
+    for group, old in blob["groups"].items():
+        new = ld.group_stats([v for h, v in values if group == "all" or h == group])
+        for k, st in new.items():
+            if k in ld.CIRCULAR_KEYS:
+                changed.add(k)
+                continue
+            diff = [s for s in st if not same(float(st[s]), float(old[k][s]))]
+            if diff or set(st) != set(old[k]) - {"episodes"}:
+                raise ValueError(f"{group}/{k}: {diff} differ from geometry.json")
+        groups[group] = old | new  # keeps the "episodes" counts
+    blob["groups"] = groups
+    blob.setdefault("notes", []).append(
+        "restat (WP 6.3 fix, 2 Dec 2026): pooled statistics recomputed from episodes.csv, "
+        "detection not re-run; circular statistics for " + ", ".join(sorted(changed))
+    )
+    (out / "geometry.json").write_text(json.dumps(blob, indent=1, allow_nan=True))
+    return sorted(changed)
 
 
 def plots(out: Path, rep: ld.LidReport) -> list[Path]:
@@ -231,7 +289,25 @@ def main() -> int:
     ap.add_argument("--split", type=Path, default=SPLIT)
     ap.add_argument("--out", type=Path, default=OUT)
     ap.add_argument("--no-video", action="store_true", help="skip the side camera")
+    ap.add_argument(
+        "--restat", action="store_true", help="only recompute geometry.json's statistics from CSV"
+    )
     args = ap.parse_args()
+    if args.restat:
+        before = json.loads((args.out / "geometry.json").read_text())["groups"]
+        changed = restat(args.out)
+        after = json.loads((args.out / "geometry.json").read_text())["groups"]
+        for k in changed:
+            for group in ("all", "fit", "calibration"):
+                b, a = before[group][k], after[group][k]
+                print(
+                    f"{k} {group:12s} n {a['n']:2d}: mean {b['mean']:8.2f} -> {a['mean']:8.2f}, "
+                    f"std {b['std']:6.2f} -> {a['std']:6.2f}, median {b['median']:8.2f} -> "
+                    f"{a['median']:8.2f}, min/max {b['min']:8.2f}/{b['max']:8.2f} -> "
+                    f"{a['min']:8.2f}/{a['max']:8.2f}, R {a['R']:.4f}"
+                )
+        print(f"rewrote {args.out / 'geometry.json'} (all other statistics unchanged)")
+        return 0
 
     t0 = time.time()
     data = dd.load_demo_data(args.root)

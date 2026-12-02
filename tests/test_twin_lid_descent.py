@@ -420,3 +420,106 @@ def test_run_without_video_skips_the_camera(push_data):
     rep = ld.run_lid_geometry(push_data, SPLIT, video=None)
     assert all(ep.onset_frame is None for ep in rep.episodes)
     assert rep.camera is None and rep.criteria[0].value == 3
+
+
+# --- WP 6.3 fix (2 Dec, wp23_scene_spec.md Step 0a): circular statistics of the descent yaw -----
+
+SCRIPT = Path(__file__).resolve().parents[1] / "scripts" / "laptop_geometry_from_demos.py"
+
+
+def _wrap180(a: float) -> float:
+    return (a + 180.0) % 360.0 - 180.0
+
+
+def test_yaw_statistics_are_circular():
+    """Yaws on both sides of +-180 deg: circular mean 180 deg, circular std about 2 deg (spec 0a).
+
+    The linear mean of these four values is 0 deg.
+    """
+    values = [{"descent_yaw_deg": y} for y in (179.0, -179.0, 177.0, -177.0)]
+    st = ld.group_stats(values)["descent_yaw_deg"]
+    assert st["n"] == 4
+    assert abs(_wrap180(st["mean"] - 180.0)) <= 0.01
+    assert -180.0 < st["mean"] <= 180.0
+    R = (math.cos(math.radians(1.0)) + math.cos(math.radians(3.0))) / 2  # mean resultant length
+    assert st["R"] == pytest.approx(R, abs=1e-12)
+    assert st["std"] == pytest.approx(math.degrees(math.sqrt(-2.0 * math.log(R))), abs=1e-9)
+    assert 1.5 < st["std"] < 2.5  # "about 2 deg" (2.24)
+    # median, min and max of the values unwrapped to the circular mean +- 180 deg
+    assert st["median"] == pytest.approx(180.0, abs=1e-9)
+    assert st["min"] == pytest.approx(177.0, abs=1e-9)
+    assert st["max"] == pytest.approx(183.0, abs=1e-9)
+
+
+def test_other_statistics_stay_linear():
+    values = [{"start_x_mm": x, "descent_yaw_deg": x} for x in (179.0, -179.0, 177.0, -177.0)]
+    st = ld.group_stats(values)
+    assert st["start_x_mm"]["mean"] == pytest.approx(0.0, abs=1e-12)
+    assert st["start_x_mm"]["min"] == -179.0 and st["start_x_mm"]["max"] == 179.0
+    assert "R" not in st["start_x_mm"]
+    assert abs(_wrap180(st["descent_yaw_deg"]["mean"] - 180.0)) <= 0.01
+
+
+def test_circular_statistics_skip_missing_values():
+    st = ld.circular_stats([170.0, None, math.nan, -170.0])
+    assert st["n"] == 2
+    assert abs(_wrap180(st["mean"] - 180.0)) <= 1e-9
+    empty = ld.circular_stats([None, math.nan])
+    assert empty["n"] == 0 and math.isnan(empty["mean"]) and math.isnan(empty["std"])
+    one = ld.circular_stats([-90.0])
+    assert one["n"] == 1 and one["mean"] == pytest.approx(-90.0) and one["std"] == 0.0
+
+
+def test_run_reports_the_yaw_statistics_circular(push_data):
+    rep = ld.run_lid_geometry(push_data, SPLIT, video=None)
+    yaws = [ld._yaw_deg(ep.segment.horizontal_dir) for ep in rep.episodes if ep.segment.found]
+    assert rep.groups["all"]["descent_yaw_deg"] == ld.circular_stats(yaws)
+    assert rep.groups["all"]["start_x_mm"] == ld._stats(
+        [ep.segment.p_start[0] * 1e3 for ep in rep.episodes if ep.segment.found]
+    )
+
+
+def _load_script():
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("laptop_geometry_from_demos", SCRIPT)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def test_restat_recomputes_only_the_yaw_statistics_from_the_csv(push_data, tmp_path):
+    """``--restat``: geometry.json's pooled statistics from episodes.csv, no detection re-run."""
+    script = _load_script()
+    rep = ld.run_lid_geometry(push_data, SPLIT, video=None)
+    blob = rep.to_json()
+    script.write_tables(tmp_path, blob)
+    good = json.loads((tmp_path / "geometry.json").read_text())
+    # the file as run 2 wrote it: linear yaw statistics
+    for group in ("fit", "calibration", "all"):
+        yaws = [
+            e["descent_yaw_deg"]
+            for e in blob["episodes"]
+            if e["found"] and (group == "all" or e["half"] == group)
+        ]
+        blob["groups"][group]["descent_yaw_deg"] = ld._stats(yaws)
+    (tmp_path / "geometry.json").write_text(json.dumps(blob, indent=1, allow_nan=True))
+
+    changed = script.restat(tmp_path)
+    fixed = json.loads((tmp_path / "geometry.json").read_text())
+    assert changed == ["descent_yaw_deg"]
+    assert fixed["groups"] == good["groups"]
+    assert fixed["episodes"] == good["episodes"]
+    assert any("restat" in n for n in fixed["notes"])
+
+
+def test_restat_refuses_when_a_linear_statistic_differs(push_data, tmp_path):
+    script = _load_script()
+    blob = ld.run_lid_geometry(push_data, SPLIT, video=None).to_json()
+    script.write_tables(tmp_path, blob)
+    blob["groups"]["all"]["drop_mm"]["mean"] += 1.0  # the csv no longer matches the json
+    (tmp_path / "geometry.json").write_text(json.dumps(blob, indent=1, allow_nan=True))
+    before = (tmp_path / "geometry.json").read_text()
+    with pytest.raises(ValueError, match="drop_mm"):
+        script.restat(tmp_path)
+    assert (tmp_path / "geometry.json").read_text() == before  # nothing written

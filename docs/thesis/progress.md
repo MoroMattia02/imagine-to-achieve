@@ -1,8 +1,22 @@
 # Twin progress log
 
-Last updated: 1 Dec 2026 (WP 6.3 closed after run 2). Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
+Last updated: 2 Dec 2026 (WP 6.3 fix: circular yaw statistics). Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
 
 ## Done
+
+**WP 6.3 fix: circular statistics of the descent yaw (`wp23_scene_spec.md` Step 0a). Done (2 Dec).** Staged as its own commit, before WP 2.3's.
+- `twin.lid_descent.circular_stats` (new): mean = atan2(mean sin, mean cos) in (−180°, 180°], std = sqrt(−2 ln R), R the length of the average unit vector; median, min and max of the yaws unwrapped to the mean ± 180° (my choice: the spec fixes only the mean and std; the keys stay the same). `group_stats` (new, the pooling that was inline in `run_lid_geometry`) uses it for `CIRCULAR_KEYS` = {`descent_yaw_deg`}; every other quantity stays linear.
+- Test first: yaws (179, −179, 177, −177) must give 180° ± 0.01° and std ≈ 2° (exactly 2.24°). Shown failing twice: first on the missing names; then, with the old linear pooling moved unchanged into `group_stats`, on the linear mean (`assert 180.0 <= 0.01`: the mean was 0.0). Six tests added (30 in the file), including the wiring through `run_lid_geometry` and `--restat`.
+- `scripts/laptop_geometry_from_demos.py --restat` recomputed `outputs/wp63/geometry.json`'s statistics from `episodes.csv`, without re-running the detection; it refuses if any linear statistic differs from the stored one. Result (the rest of the file identical apart from a note):
+
+  | Group | n | Mean, linear → circular | Std, linear → circular | R |
+  |---|---|---|---|---|
+  | all | 34 | 137.35° → **158.66°** | 81.78° → **15.17°** | 0.966 |
+  | fit | 16 | 137.82° → **160.34°** | 85.63° → **12.97°** | 0.975 |
+  | calibration | 18 | 136.93° → **157.14°** | 80.70° → **16.75°** | 0.958 |
+
+  These match the values computed by hand after run 2 (159°, std 15°; fit 13°, calibration 17°). The old file is not kept in the repo (outputs are gitignored).
+- Checks: `tests/test_twin_lid_descent.py` 30 passed; twin subset 298 passed (292 + 6); ruff clean.
 
 **WP 6.3: laptop placement from the robot's descent onto the lid (roadmap §7a; O2, O31, O32). Closed (1 Dec) after run 2, as timeboxed: run 1 failed both criteria; run 2 passes the one criterion left (the descent found in 36 of 40). No hinge estimate.** One commit with Step 0, not pushed.
 
@@ -85,7 +99,7 @@ Reading the numbers:
 - **Placement variability (upper bound):** the closed-lid TCP point varies by std 27 mm in x and 16 mm in y. That mixes where the laptop stood with where on the lid the fingers ended, so the laptop's own placement varies by less (check with the camera, WP 3.3).
 - **The descent start is not one physical event.** In most episodes it is the start of the descent through the air (TCP about 238 mm); in some it is a sideways jog part-way down (episode 0: 148 mm, frame 150, where the walk back stopped). Episode 0's camera onset is 4 frames later, so that jog may be the contact, but the data cannot confirm it.
 - **Side camera (report only):** the gap reflects mostly the descent through the air (1.5-2 s), plus the region's lag: it covers the lid's uniformly dark lower half, which changes little until the lid has turned (about 15-20 frames late in episode 4 by eye).
-- **Known reporting issue, not fixed (timebox):** `geometry.json`'s statistics of `descent_yaw_deg` are linear and wrap at ±180° (mean 137°, std 82° are artefacts). The circular values above were computed from `episodes.csv` after the run. Two episodes (22, 25) have a horizontal shift below 10 mm, so their direction is noisy.
+- **Known reporting issue, fixed on 2 Dec (WP 6.3 fix, entry above):** `geometry.json`'s statistics of `descent_yaw_deg` were linear and wrapped at ±180° (mean 137°, std 82° were artefacts). The circular values above were computed from `episodes.csv` after the run; `geometry.json` now holds them. Two episodes (22, 25) have a horizontal shift below 10 mm, so their direction is noisy.
 - Plots: `outputs/wp63/descent_ep000.png` (episodes 2 and 7, fixed before run 1, were not found), `placement_top_view.png`, `camera_offsets.png`; `geometry.json`, `episodes.csv`.
 
 Final checks (1 Dec, after run 2): `tests/test_twin_lid_descent.py` **24 passed**; twin subset **292 passed** (268 + 24); docs **24 passed**; `mkdocs build --strict` no warning; `make_code_deps.py --check` up to date; book 82 pages, no error or undefined reference, the same 10 box warnings as before; `ruff check` and `ruff format --check` clean on the new and changed files.
@@ -486,7 +500,7 @@ WP 6.1 is closed with one failed threshold, accepted on 1 Dec (V14). Phase 1 (WP
   - **The closed-lid check cannot separate the table height from the TCP-to-fingertip offset** (both move the gap 1:1). The table height is requested from the lab (O2); the fingertip offset needs the 2F-85 drawing and the mount (O27).
   - **Five closed-lid heights above 38 mm** (episodes 0, 1, 6, 19, 21; max 49 mm): why the lowest point is not on a flat closed lid is open (check by eye in the side camera).
   - **The descent start mixes two events** (the start through the air, or a sideways jog part-way down); four episodes not found (2, 7, 9, 34).
-  - **`geometry.json`'s yaw statistics wrap at ±180°** (linear mean and std; use the circular values in the WP 6.3 entry). Not fixed (timebox).
+  - ~~`geometry.json`'s yaw statistics wrap at ±180°~~: fixed on 2 Dec (WP 6.3 fix).
   - **Report-only idea for WP 6.2 (V29):** the fitted controller's tracking residual may grow when the fingers meet the lid, which would mark the contact the path does not show (check).
   - **Finger-lid friction** (taped fingers) is a candidate parameter of ψ for Step 5.1, next to hinge friction and damping (O32).
 - **Data onboarding (30 Nov), open problems** (details in `open_items_and_deviations.md`):

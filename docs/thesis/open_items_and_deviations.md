@@ -329,7 +329,7 @@ Step 0 recorded your V14 decision (§1.4). Results and the two runs: `progress.m
 | Not specified | Side-camera region x 200-360, y 220-340 px (lower half of the lid); onset = 3 × the baseline for 3 frames; the whole video streamed once | Fixed before run 1; the region lags the lid (dark, uniform) | Review |
 | "Do not decode whole videos into memory; sample frames" (onboarding rule) | The side video is decoded once as a stream (gray crop, one number per frame kept; ffmpeg peak 85 MB, 4.7 s) | Exact decode-index alignment for every frame of 40 windows; nothing held in memory | Review |
 | Not specified | Closed-lid check's assumptions: table top at z = 0 in B (robot on the table, no plate), TCP at the fingertips, thickness 29.85 mm | No lab value yet (O2, O27) | Review [check] |
-| `geometry.json` statistics | The yaw statistics are linear and wrap at ±180°; circular values are in `progress.md` | Found after run 2; not fixed (timebox) | Known issue |
+| `geometry.json` statistics | The yaw statistics were linear and wrapped at ±180° | Found after run 2. **Fixed 2 Dec** (WP 6.3 fix, `wp23_scene_spec.md` Step 0a): circular mean and std (`circular_stats`), `geometry.json` recomputed from `episodes.csv` with `--restat`, detection not re-run; 158.7° / 15.2° (fit 160.3° / 13.0°, calibration 157.1° / 16.8°) | Fixed |
 
 ---
 
