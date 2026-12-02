@@ -48,3 +48,4 @@ slurm-*.out
 # OS
 .DS_Store
 Thumbs.db
+external/
