@@ -310,12 +310,10 @@ Replaced on 2 Dec 2026 by [`wp34_62_spec.md`](wp34_62_spec.md) (WP 3.4 + WP 6.2:
 - **First check on twin renders only:** lid angle changed by 10° vs lighting/texture changes. $\tilde D$ must react more to the lid than to appearance (a first version of Step 5.4).
 - **Optional real-video smoke test:** film your own laptop being closed by hand with a phone, three angles if possible. It is not thesis data, only a check that the change features see a lid closing in real video.
 - New dependency (weights, maybe `transformers` or the official repo): ask first.
-### WP 4.3 SAM 3 smoke test (≈ half a day, but start the access request now)
- 
-- Install under `/data/moro`. Check whether the weights need a Hugging Face access request, and request it now if so (check).
-- Run with the prompts "laptop" and "laptop screen" on photos of your own laptop at several lid angles. Save overlays; time per image.
-- **Output:** an adapter `sam3_masks(image, prompts) -> dict[name, mask]` with the same mask format as WP 3.1, so WP 3.2 can switch from rendered to SAM 3 masks without changes.
-- **Silhouette fallback (Step 4 remark).** If the representation check fails (M5), the comparison becomes SAM 3 masks of the *generated* frames against the twin's rendered masks. Add `silhouette_change_distance(masks_x[T], masks_y[T])` to `compare.py`, with the same "change since frame 0" structure as $\tilde D$ (e.g. per-frame IoU change). Also try SAM 3 once on a generated Ctrl-World frame, if one is at hand, to see whether it segments generated images at all.
+### WP 4.3 SAM 3 masks of the real first frames
+
+Replaced on 4 Dec 2026 by [`wp43_sam3_spec.md`](wp43_sam3_spec.md) (SAM 3 in its own environment, the shared mask format, masks of the four tasks' first frames, the silhouette fallback distance).
+
 ---
  
 ## 6. Phase 5: integration

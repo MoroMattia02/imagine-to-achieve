@@ -4,7 +4,7 @@ Last updated: 4 Dec 2026 (WP 3.4 + 6.2 done: θ_snap, the identifiability of ψ,
 
 ## Done
 
-**WP 3.4 + WP 6.2 (`docs/thesis/wp34_62_spec.md`, 2 Dec; C5 corrected to 64-frame chunks on 4 Dec, `94e70fe`; replaces WP 3.4 in roadmap §4 and item 5 of §7a, now one-line pointers): identifiability of ψ and the controller model. Done (4 Dec): C1-C7 pass; R1-R6 reported. Chosen controller: M1, d = 2 frames, K = 0.2217. Two of the four main ψ parameters are invisible in demos (O37).** Items 1-2 of the spec's prompt (your decisions, Step 0) were committed by you in `806a86a`; items 3-5 are staged as one commit, not pushed.
+**WP 3.4 + WP 6.2 (`docs/thesis/wp34_62_spec.md`, 2 Dec; C5 corrected to 64-frame chunks on 4 Dec, `94e70fe`; replaces WP 3.4 in roadmap §4 and item 5 of §7a, now one-line pointers): identifiability of ψ and the controller model. Done (4 Dec): C1-C7 pass; R1-R6 reported. Chosen controller: M1, d = 2 frames, K = 0.2217. Two of the four main ψ parameters are invisible in demos (O37).** Items 1-2 of the spec's prompt (your decisions, Step 0) were committed by you in `806a86a`; items 3-5 are commit `c40a55b` (pushed).
 
 **Your decisions carried in (2 Dec, spec §0; also in `open_items_and_deviations.md`):**
 - **O36, servo yield:** kp and kv unchanged; Part B measures the real arm's deviation during contact (R5), you decide afterwards.
@@ -734,7 +734,44 @@ Acceptance (1 mm / 0.1 deg): met by a wide margin; the solver tolerance is 1e-6.
 
 ## In progress
 
-Nothing half-done. WP 3.4 + 6.2 is staged as one commit (message in the chat); not committed, not pushed.
+**WP 4.3 (`docs/thesis/wp43_sam3_spec.md`, 4 Dec; replaces WP 4.3 in roadmap §5, now a one-line pointer): SAM 3 masks of the real first frames. Step 0a and Step 0b done; `configs/sam3_prompts.json` frozen; stopped for your review before the tests and the full run.** WP 3.4 + 6.2 is commit `c40a55b` (pushed).
+
+**Step 0a, the environment (4 Dec):**
+- **Python 3.12 without root:** none was installed; the existing `uv` (0.13.8) installed CPython 3.12.16 into `/data/moro/uv-python` (`UV_PYTHON_INSTALL_DIR`) and put a symlink `~/.local/bin/python3.12` there, as for 3.11. No new tool.
+- **`/data/moro/envs/sam3`** (uv venv, Python 3.12.16): torch 2.10.0+cu128, torchvision 0.25.0+cu128, triton 3.6.0 from the cu128 index (SAM 3's README asks for exactly these); SAM 3 editable from **`external/sam3`, commit `31cb7e624e4fe95301b1be1d4e809111593d2e45`** (17 Nov 2026), with its declared dependencies (timm 1.0.31, numpy 1.26.4, since SAM 3 requires numpy < 2, huggingface-hub 2.6.0, iopath, ftfy, regex, tqdm); plus three modules SAM 3 imports but does not declare: einops 0.8.2, pycocotools 2.0.11, psutil 7.2.2 (installed one at a time until the image model and the video predictor imported). torch was pinned in every install, so it stayed at 2.10.0.
+- **The main environment is unchanged** (Python 3.11.18, torch 2.10.0+cu128, numpy 2.4.6; `import sam3` fails there; no site-package modified on 4 Dec).
+- **Weights:** `facebook/sam3` (`config.json`, `sam3.pt`, 3,450,062,241 bytes, sha256 `9999e234…c8c9e` equal to its blob name) under `HF_HOME=/data/moro/cache/huggingface`, where the token from 1 Dec is. The first download (Hugging Face's Xet transfer) stalled at 361 MiB ("connection struggling"); plain HTTP (`HF_HUB_DISABLE_XET=1`) ran at about 10 MiB/s. **The stalled partial file `…/blobs/9999…ddac05cb.incomplete` (361 MiB) is still in the cache: my delete was blocked; remove it yourself.** `/data/moro/env.sh` sets `HF_HOME=/data/moro/hf` while the shell profile sets `/data/moro/cache/huggingface`; the runner will pass it explicitly (which one should `env.sh` hold? (check)). Home folder: 434 MB.
+- **Precision:** float32 fails inside the model (a bf16 tensor meets a float32 layer); SAM 3's official example turns TF32 on and runs everything under bf16 autocast, which is what the runner will do (recorded in the config).
+- **Smoke test** (episode 4, main camera, "laptop"): model load 5.3 s, 3.33 GiB of weights; 3.2 s for the first call, then 177-181 ms per image and prompt; peak 5.08 GiB allocated (5.29 GiB reserved) of the RTX 4070's 12 GB. The dev run below: median 0.39 s per image with 3-9 prompts, peak 5.21 GiB (5.76 reserved).
+
+**Step 0b, the dev frames (laptop fitting-half episodes 4, 14, 24; duck, Push-T, cups episodes 0, 1, 2; all three cameras; excluded from every reported number).** Looked at first (contact sheets), then 3-9 candidate prompts per task with every instance above 0.05 kept (the processor's own 0.5 cut lowered). Local, gitignored: `laptop_data/other/sam3_dev/{task}/` (masks `.npz`, instances `.json`, one overlay sheet per image, filtered views `view_*.png`) and `laptop_data/other/sam3_dev/frozen/{task}_{camera}.png` (what the frozen config selects).
+
+**Privacy finding: the side camera shows people.** Laptop episode 4 (a torso) and episode 14 (a seated person, face visible); duck, Push-T and cups: a person in all three dev episodes. The main and wrist cameras showed no one in the dev frames. So a laptop figure is possible only from a frame checked by eye; the book will use a main-camera frame.
+
+1. **Which objects are visible** (frame 0):
+   - **Laptop.** Main camera (`d405_0`): the base's bright cover with its dark frame, the lid nearly edge-on as a thin dark strip along the far edge, the arm (base column) and the gripper with its taped fingers over the lid's edge. Side camera (`d405_1`): the lid's outer face, large and black, with the base visible as a strip under it; the gripper and wrist at the top edge; the robot base cylinder at the bottom left. Wrist camera (`d435`): the taped fingers and the table edge only, **no laptop**.
+   - **Duck.** Main: four duck toys on the left of the table, a wicker basket, the arm; side: three ducks (one cut by the edge), the basket; wrist: the basket's edge and the lab desk, no duck.
+   - **Push-T.** Main and side: the black T-block and a red T outline on the table, the arm and gripper; wrist: the fingers, no block.
+   - **Cups.** Main: four paper cups (three in a row, one in front); side: the same four plus a small cup on the desk behind; wrist: the lab desk with a cup on it, no task cup.
+2. **Prompts that give the right instances:**
+   - **Laptop, side:** "laptop" (0.98, one instance) and "laptop lid" (0.95-0.96, one instance). The lid mask lies inside the laptop mask (at most 3 px outside); laptop minus lid is 4,900-5,800 px (13 %), the visible base. "laptop base" is scattered (0.21-0.50, several pieces, one of them the whole laptop); "laptop screen" and "laptop keyboard" are weak.
+   - **Laptop, main:** only the whole laptop: "laptop" masks it correctly but scores 0.07, 0.11, 0.49 ("open laptop", "laptop computer", "notebook computer" are no better: 0.06-0.61); "laptop screen" masks the base cover; "laptop lid" finds nothing on two of three frames. **Lid and base cannot be separated on the main camera, and the base has no prompt on any camera.**
+   - **Robot:** "robot arm" returns the arm in 1-5 pieces, never as one instance; on the main camera every piece above 0.3 is robot (the column, the wrist with the gripper); on the side camera only the gripper and wrist at the top edge are found, **never the robot base cylinder** (also not with "robot base", "robotic arm", "industrial robot", "robot"); on the wrist camera the taped fingers, with spill onto the background. "gripper" and "robot gripper" find nothing anywhere.
+   - **Duck:** "toy duck" (main 0.88-0.96, side 0.41-0.88) beats "rubber duck" (0.80-0.92 main, 0.26-0.82 side) and "duck". **Push-T:** "black T-shaped block" (main 0.96-0.97, side 0.89-0.91; the block, never the outline) beats "T-shaped block" (side 0.34-0.68). **Cups:** "cup" (main 0.91-0.94, side 0.92-0.97).
+3. **Counts:** laptop 1 and lid 1 (side); laptop 1 (main); robot: a union of pieces (at least one); ducks 4 (main), 3 (side); T-block 1; cups 4 (main), **5 (side: the four plus the desk cup, in all three dev frames)**; wrist camera: 0 for every task object (report only).
+4. **Thresholds** (rule fixed before choosing: halfway between the highest wrong and the lowest right instance on the dev frames, rounded to 0.05; 0.05 when no wrong instance is above the floor; union parts 0.3, the lowest score at which every piece was robot on the main and side cameras of all four tasks; wrist parts: the same part's threshold on the main camera, laptop: side):
+
+   | Task | Camera | Part: prompt, mode, expected, min score (dev evidence: right / highest wrong) |
+   |---|---|---|
+   | laptop | main | robot: "robot arm", union, 0.3 (highest piece below 0.271); laptop: "laptop", 1, **0.05** (0.07-0.49 / none) |
+   | laptop | side | robot: union 0.3 (partial); laptop: "laptop", 1, 0.60 (0.98 / 0.21); lid: "laptop lid", 1, 0.60 (0.95-0.96 / 0.21) |
+   | laptop | wrist | robot: union 0.3; laptop: 0 at 0.60 (report only) |
+   | duck | main / side | robot: union 0.3; duck: "toy duck", 4 at 0.65 (0.88-0.96 / 0.41) / 3 at 0.30 (0.41-0.88 / 0.20) |
+   | Push-T | main / side | robot: union 0.3; t_block: "black T-shaped block", 1 at 0.55 (0.97 / 0.14; 0.89-0.91 / 0.21) |
+   | cups | main / side | robot: union 0.3; cup: "cup", 4 at 0.50 (0.91-0.94 / 0.09) / 5 at 0.50 (0.92-0.97 / 0.12) |
+   | duck, Push-T, cups | wrist | robot: union 0.3; the object: 0 (report only; cups: the desk cup passes, 0.91 and 0.88) |
+
+**Frozen:** `configs/sam3_prompts.json` (4 Dec, with the dev evidence per part, the model, its checksum, the commit and the precision). With these settings no dev frame raises a flag. **Waiting for your "go"** on the points listed in the chat (the robot as a union, the base, the fifth cup, the main camera's 0.05).
 
 ## Open problems
 
@@ -829,7 +866,7 @@ Nothing half-done. WP 3.4 + 6.2 is staged as one commit (message in the chat); n
 ## Exact next step
 
 **After WP 3.4 + 6.2 (4 Dec):**
-1. You: review the staged changes and commit them (message in the chat); push.
+1. ~~You: review the staged changes and commit them; push.~~ Done: `c40a55b`, pushed.
 2. Your decisions: O36 (kp, kv) with R5; O38 (Step 5.1's fitting method); O37 needs no decision now, but it shapes Step 5.1 and the abstention rule.
 3. Next WP (CPU): **WP 3.1** (cameras, masks), then **WP 3.2** (the initialiser: the per-episode lid angle, O31) and **WP 3.3** (side-camera calibration: the lid angle per frame, the hinge, the real precision behind the 1° threshold, and θ_snap from the data). The scene, the controller and the identifiability table are in place for Step 5.1 once the lid angle exists.
 

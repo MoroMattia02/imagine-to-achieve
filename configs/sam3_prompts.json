@@ -1,0 +1,592 @@
+{
+ "schema_version": 1,
+ "name": "WP 4.3 frozen SAM 3 prompts per task, camera and part (docs/thesis/wp43_sam3_spec.md Step 0b)",
+ "frozen": "2026-12-04, after the dev frames and before the full run; nothing here changes because of the full run's results (failures are reported)",
+ "model": {
+  "repo": "facebook/sam3",
+  "checkpoint": "sam3.pt",
+  "checkpoint_sha256": "9999e2341ceef5e136daa386eecb55cb414446a00ac2b55eb2dfd2f7c3cf8c9e",
+  "sam3_commit": "31cb7e624e4fe95301b1be1d4e809111593d2e45",
+  "precision": "bf16 autocast with TF32 matmuls, as SAM 3's official example (float32 alone fails with a dtype mismatch)",
+  "processor_floor": 0.05
+ },
+ "dev_set": {
+  "episodes": {
+   "laptop": [
+    4,
+    14,
+    24
+   ],
+   "duck": [
+    0,
+    1,
+    2
+   ],
+   "push_t": [
+    0,
+    1,
+    2
+   ],
+   "cups": [
+    0,
+    1,
+    2
+   ]
+  },
+  "rule": "all three cameras; excluded from every reported number"
+ },
+ "rules": {
+  "instances": "keep the top `expected` instances with score >= min_score; flag count_mismatch:<part> if a different number passes; names <part> when expected is 1, else <part>_0, <part>_1, ... left to right by mask centroid",
+  "union": "merge every instance with score >= min_score into one mask named <part>; flag empty:<part> if none passes (SAM 3 returns the robot in 1-5 pieces, never as one instance)",
+  "expected_0": "report only: nothing is kept; count_mismatch:<part> flags any instance that passes",
+  "min_score": "halfway between the highest wrong and the lowest right instance score on the dev frames, rounded to 0.05; the processor floor (0.05) when no wrong instance is above it; union parts: 0.3, the lowest score at which every piece was robot on the dev frames (main and side cameras of all four tasks, by eye); expected-0 parts: the same part's threshold on the main (laptop: side) camera",
+  "lid_and_base": "the base has no prompt on any camera; the side camera separates the lid ('laptop lid') inside the whole laptop ('laptop'); the main camera gives the whole laptop only (the lid is edge-on). No geometric split is built (spec Step 0b)"
+ },
+ "initialiser_cameras": {
+  "laptop": [
+   "d405_0_rgb",
+   "d405_1_rgb"
+  ]
+ },
+ "tasks": {
+  "laptop": {
+   "d405_0_rgb": {
+    "robot": {
+     "prompt": "robot arm",
+     "mode": "union",
+     "expected": 1,
+     "min_score": 0.3,
+     "note": "the arm column and the wrist with the gripper, 1-3 pieces; every piece >= 0.3 is robot",
+     "dev_evidence": {
+      "pieces_at_or_above": {
+       "ep4": [
+        0.785,
+        0.4
+       ],
+       "ep14": [
+        0.77,
+        0.617,
+        0.312
+       ],
+       "ep24": [
+        0.613,
+        0.582,
+        0.57,
+        0.398,
+        0.32
+       ]
+      },
+      "highest_below": 0.271
+     }
+    },
+    "laptop": {
+     "prompt": "laptop",
+     "mode": "instances",
+     "expected": 1,
+     "min_score": 0.05,
+     "note": "the whole laptop (bright base cover, its frame and the lid strip seen edge-on); right instance scored low: 0.07, 0.11, 0.49; no other instance above the floor",
+     "dev_evidence": {
+      "right_scores": [
+       0.072,
+       0.108,
+       0.488
+      ],
+      "highest_wrong": null
+     }
+    }
+   },
+   "d405_1_rgb": {
+    "robot": {
+     "prompt": "robot arm",
+     "mode": "union",
+     "expected": 1,
+     "min_score": 0.3,
+     "note": "only the gripper and wrist at the top edge (and a vertical pole); the base cylinder at the bottom left is never found: partial",
+     "dev_evidence": {
+      "pieces_at_or_above": {
+       "ep4": [
+        0.707,
+        0.555,
+        0.451,
+        0.396,
+        0.352
+       ],
+       "ep14": [
+        0.707,
+        0.527,
+        0.344,
+        0.309,
+        0.303
+       ],
+       "ep24": [
+        0.66,
+        0.479,
+        0.391,
+        0.359,
+        0.312
+       ]
+      },
+      "highest_below": 0.289
+     }
+    },
+    "laptop": {
+     "prompt": "laptop",
+     "mode": "instances",
+     "expected": 1,
+     "min_score": 0.6,
+     "note": "the whole laptop",
+     "dev_evidence": {
+      "right_scores": [
+       0.977,
+       0.977,
+       0.98
+      ],
+      "highest_wrong": 0.209
+     }
+    },
+    "lid": {
+     "prompt": "laptop lid",
+     "mode": "instances",
+     "expected": 1,
+     "min_score": 0.6,
+     "note": "the lid's outer face; inside the laptop mask (at most 3 px outside); laptop minus lid is 4,900-5,800 px (the visible base, 13 %)",
+     "dev_evidence": {
+      "right_scores": [
+       0.949,
+       0.957,
+       0.957
+      ],
+      "highest_wrong": 0.205
+     }
+    }
+   },
+   "d435_rgb": {
+    "robot": {
+     "prompt": "robot arm",
+     "mode": "union",
+     "expected": 1,
+     "min_score": 0.3,
+     "note": "report only: the taped fingers, with spill onto the white background",
+     "dev_evidence": {
+      "pieces_at_or_above": {
+       "ep4": [
+        0.34
+       ],
+       "ep14": [
+        0.404,
+        0.373
+       ],
+       "ep24": [
+        0.477,
+        0.4
+       ]
+      },
+      "highest_below": 0.219
+     }
+    },
+    "laptop": {
+     "prompt": "laptop",
+     "mode": "instances",
+     "expected": 0,
+     "min_score": 0.6,
+     "note": "report only: no laptop in the wrist view at frame 0",
+     "dev_evidence": {
+      "right_scores": [],
+      "highest_wrong": 0.211
+     }
+    }
+   }
+  },
+  "duck": {
+   "d405_rgb": {
+    "robot": {
+     "prompt": "robot arm",
+     "mode": "union",
+     "expected": 1,
+     "min_score": 0.3,
+     "note": "the arm column (and the gripper at the right edge)",
+     "dev_evidence": {
+      "pieces_at_or_above": {
+       "ep0": [
+        0.797
+       ],
+       "ep1": [
+        0.785,
+        0.336,
+        0.305
+       ],
+       "ep2": [
+        0.746,
+        0.455,
+        0.324,
+        0.324,
+        0.316
+       ]
+      },
+      "highest_below": 0.297
+     }
+    },
+    "duck": {
+     "prompt": "toy duck",
+     "mode": "instances",
+     "expected": 4,
+     "min_score": 0.65,
+     "note": "four ducks on the table's left half; 'toy duck' scores higher and separates better than 'rubber duck' (0.80-0.92) and 'duck' (0.57-0.85)",
+     "dev_evidence": {
+      "right_scores": [
+       0.961,
+       0.961,
+       0.938,
+       0.922,
+       0.957,
+       0.949,
+       0.918,
+       0.914,
+       0.957,
+       0.945,
+       0.922,
+       0.875
+      ],
+      "highest_wrong": 0.408
+     }
+    }
+   },
+   "d405_1_rgb": {
+    "robot": {
+     "prompt": "robot arm",
+     "mode": "union",
+     "expected": 1,
+     "min_score": 0.3,
+     "note": "the gripper and wrist at the top edge",
+     "dev_evidence": {
+      "pieces_at_or_above": {
+       "ep0": [
+        0.531,
+        0.457,
+        0.406
+       ],
+       "ep1": [
+        0.555,
+        0.516,
+        0.484,
+        0.484
+       ],
+       "ep2": [
+        0.555,
+        0.486,
+        0.426,
+        0.305
+       ]
+      },
+      "highest_below": 0.277
+     }
+    },
+    "duck": {
+     "prompt": "toy duck",
+     "mode": "instances",
+     "expected": 3,
+     "min_score": 0.3,
+     "note": "three ducks in view (one cut by the bottom edge); episode 1 scores only 0.41-0.43",
+     "dev_evidence": {
+      "right_scores": [
+       0.883,
+       0.844,
+       0.816,
+       0.432,
+       0.412,
+       0.408,
+       0.82,
+       0.777,
+       0.742
+      ],
+      "highest_wrong": 0.203
+     }
+    }
+   },
+   "d435_rgb": {
+    "robot": {
+     "prompt": "robot arm",
+     "mode": "union",
+     "expected": 1,
+     "min_score": 0.3,
+     "note": "report only: nothing found on the dev frames",
+     "dev_evidence": {
+      "pieces_at_or_above": {
+       "ep0": [],
+       "ep1": [],
+       "ep2": []
+      },
+      "highest_below": null
+     }
+    },
+    "duck": {
+     "prompt": "toy duck",
+     "mode": "instances",
+     "expected": 0,
+     "min_score": 0.65,
+     "note": "report only: no duck in the wrist view at frame 0",
+     "dev_evidence": {
+      "right_scores": [],
+      "highest_wrong": null
+     }
+    }
+   }
+  },
+  "push_t": {
+   "d405_rgb": {
+    "robot": {
+     "prompt": "robot arm",
+     "mode": "union",
+     "expected": 1,
+     "min_score": 0.3,
+     "note": "the arm column and the gripper",
+     "dev_evidence": {
+      "pieces_at_or_above": {
+       "ep0": [
+        0.652,
+        0.633,
+        0.605,
+        0.531
+       ],
+       "ep1": [
+        0.695,
+        0.668,
+        0.523
+       ],
+       "ep2": [
+        0.703,
+        0.629,
+        0.574
+       ]
+      },
+      "highest_below": 0.249
+     }
+    },
+    "t_block": {
+     "prompt": "black T-shaped block",
+     "mode": "instances",
+     "expected": 1,
+     "min_score": 0.55,
+     "note": "the block, not the red T outline on the table; 'T-shaped block' 0.94-0.96 here but 0.34-0.68 on the side camera",
+     "dev_evidence": {
+      "right_scores": [
+       0.965,
+       0.969,
+       0.969
+      ],
+      "highest_wrong": 0.141
+     }
+    }
+   },
+   "d405_1_rgb": {
+    "robot": {
+     "prompt": "robot arm",
+     "mode": "union",
+     "expected": 1,
+     "min_score": 0.3,
+     "note": "the gripper and wrist at the top edge",
+     "dev_evidence": {
+      "pieces_at_or_above": {
+       "ep0": [
+        0.754,
+        0.332
+       ],
+       "ep1": [
+        0.734,
+        0.35
+       ],
+       "ep2": [
+        0.832
+       ]
+      },
+      "highest_below": 0.295
+     }
+    },
+    "t_block": {
+     "prompt": "black T-shaped block",
+     "mode": "instances",
+     "expected": 1,
+     "min_score": 0.55,
+     "note": "the block, not the outline",
+     "dev_evidence": {
+      "right_scores": [
+       0.914,
+       0.895,
+       0.906
+      ],
+      "highest_wrong": 0.206
+     }
+    }
+   },
+   "d435_rgb": {
+    "robot": {
+     "prompt": "robot arm",
+     "mode": "union",
+     "expected": 1,
+     "min_score": 0.3,
+     "note": "report only: the taped fingers",
+     "dev_evidence": {
+      "pieces_at_or_above": {
+       "ep0": [
+        0.547
+       ],
+       "ep1": [
+        0.504
+       ],
+       "ep2": [
+        0.471
+       ]
+      },
+      "highest_below": 0.281
+     }
+    },
+    "t_block": {
+     "prompt": "black T-shaped block",
+     "mode": "instances",
+     "expected": 0,
+     "min_score": 0.55,
+     "note": "report only: no block in the wrist view at frame 0",
+     "dev_evidence": {
+      "right_scores": [],
+      "highest_wrong": null
+     }
+    }
+   }
+  },
+  "cups": {
+   "d405_rgb": {
+    "robot": {
+     "prompt": "robot arm",
+     "mode": "union",
+     "expected": 1,
+     "min_score": 0.3,
+     "note": "the arm column and the gripper",
+     "dev_evidence": {
+      "pieces_at_or_above": {
+       "ep0": [
+        0.773,
+        0.566,
+        0.406
+       ],
+       "ep1": [
+        0.707,
+        0.57,
+        0.543,
+        0.318
+       ],
+       "ep2": [
+        0.801,
+        0.566,
+        0.338
+       ]
+      },
+      "highest_below": 0.243
+     }
+    },
+    "cup": {
+     "prompt": "cup",
+     "mode": "instances",
+     "expected": 4,
+     "min_score": 0.5,
+     "note": "the four cups",
+     "dev_evidence": {
+      "right_scores": [
+       0.918,
+       0.918,
+       0.914,
+       0.914,
+       0.938,
+       0.938,
+       0.938,
+       0.934,
+       0.93,
+       0.926,
+       0.922,
+       0.914
+      ],
+      "highest_wrong": 0.088
+     }
+    }
+   },
+   "d405_1_rgb": {
+    "robot": {
+     "prompt": "robot arm",
+     "mode": "union",
+     "expected": 1,
+     "min_score": 0.3,
+     "note": "the gripper and wrist at the top edge",
+     "dev_evidence": {
+      "pieces_at_or_above": {
+       "ep0": [
+        0.734
+       ],
+       "ep1": [
+        0.68
+       ],
+       "ep2": [
+        0.707,
+        0.318
+       ]
+      },
+      "highest_below": 0.293
+     }
+    },
+    "cup": {
+     "prompt": "cup",
+     "mode": "instances",
+     "expected": 5,
+     "min_score": 0.5,
+     "note": "the four task cups plus a small cup on the desk behind (0.92-0.93), in all three dev frames",
+     "dev_evidence": {
+      "right_scores": [
+       0.961,
+       0.957,
+       0.957,
+       0.953,
+       0.922,
+       0.965,
+       0.961,
+       0.961,
+       0.957,
+       0.934,
+       0.953,
+       0.949,
+       0.949,
+       0.949,
+       0.93
+      ],
+      "highest_wrong": 0.12
+     }
+    }
+   },
+   "d435_rgb": {
+    "robot": {
+     "prompt": "robot arm",
+     "mode": "union",
+     "expected": 1,
+     "min_score": 0.3,
+     "note": "report only: nothing found on the dev frames",
+     "dev_evidence": {
+      "pieces_at_or_above": {
+       "ep0": [],
+       "ep1": [],
+       "ep2": []
+      },
+      "highest_below": null
+     }
+    },
+    "cup": {
+     "prompt": "cup",
+     "mode": "instances",
+     "expected": 0,
+     "min_score": 0.5,
+     "note": "report only: no task cup in view; a cup on the desk behind is found (0.91, 0.88) and a paper bag (0.38)",
+     "dev_evidence": {
+      "right_scores": [],
+      "highest_wrong": 0.906
+     }
+    }
+   }
+  }
+ }
+}
