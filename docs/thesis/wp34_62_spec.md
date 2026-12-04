@@ -130,7 +130,7 @@ $$\hat q(t) = \hat q(t-1) + K \odot \bigl(q^{\text{cmd}}(t-d) - \hat q(t-1)\bigr
 | C2 | WP 2.3 regression | all WP 2.3 tests pass unchanged |
 | C3 | Sensitivity reproducibility | two runs give bitwise-equal matrices and sweeps |
 | C4 | Synthetic controller recovery | d exact in every case; K within ±0.05 (shared and per joint) |
-| C5 | Controller state across chunks | stepping one 96-frame trajectory in three 32-frame chunks equals stepping it at once (bitwise) |
+| C5 | Controller state across chunks | stepping one 192-frame trajectory in three 64-frame chunks (a policy chunk is 32 actions at 15 Hz = 64 frames at 30 Hz) equals stepping it at once (bitwise) |
 | C6 | Session wiring | `controller=None`, or M0 with d = 0, bitwise equal to the current session; with d = 6 the scene's arm lags the commands by exactly 6 frames in free space |
 | C7 | Real fit, calibration half | the chosen model's median TCP error ≤ **1.61 mm** (no worse than WP 6.1's plain 6-frame shift on the same half) **and** p95 ≤ **5 mm** (half the 1 cm probe scale, O22, so arm error cannot pass for a probe effect) |
 
