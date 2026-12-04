@@ -10,9 +10,10 @@ table, min-jerk over the fit-half median duration, then a hold. Prints, for the 
 A1's numbers; how far the finger contact slides along the lid (noslip must not glue the fingers);
 report only, the servo's TCP error against FK(targets) while the fingers push, with the
 finger-lid force; R2, the prior's rejection rate over ``--draws`` draws; R3, the wall time per
-32-frame chunk with and without noslip (CPU). PNG frames from the two hand-placed MJCF cameras
-``overview`` and ``side_approx`` with WP 1.1's renderer (``MUJOCO_GL=egl`` on the lab PC); no
-video file (``imageio`` would be a new dependency).
+chunk with and without noslip (CPU): ``--chunk 64`` (default) is a policy chunk, 32 actions at
+15 Hz = 64 frames at 30 Hz; WP 2.3 timed ``--chunk 32``, half a policy chunk. PNG frames from
+the two hand-placed MJCF cameras ``overview`` and ``side_approx`` with WP 1.1's renderer
+(``MUJOCO_GL=egl`` on the lab PC); no video file (``imageio`` would be a new dependency).
 """
 
 from __future__ import annotations
@@ -36,7 +37,7 @@ from twin import scene as ts  # noqa: E402
 from twin.robot import fk  # noqa: E402
 
 OUT = REPO / "outputs/wp23/scripted_close"
-CHUNK = 32
+CHUNK = 64  # frames at 30 Hz: one policy chunk (32 actions at 15 Hz)
 
 
 def report(cfg: ts.SceneConfig, close: ts.ScriptedClose) -> ts.ChunkRollout:
@@ -93,7 +94,7 @@ def r2(cfg: ts.SceneConfig, draws: int, seed: int) -> None:
     )
 
 
-def r3(cfg: ts.SceneConfig, close: ts.ScriptedClose, repeats: int) -> None:
+def r3(cfg: ts.SceneConfig, close: ts.ScriptedClose, repeats: int, chunk: int = CHUNK) -> None:
     num = ts.NumericalSettings.from_config(cfg)
     for label, numerical in (
         (f"noslip {num.noslip_iterations}, tolerance {num.noslip_tolerance:g}", num),
@@ -103,15 +104,15 @@ def r3(cfg: ts.SceneConfig, close: ts.ScriptedClose, repeats: int) -> None:
         for _ in range(repeats):
             scene = ts.LaptopScene(cfg, numerical=numerical)
             scene.reset(close.reset_state)
-            for i in range(0, len(close.q) - CHUNK + 1, CHUNK):
+            for i in range(0, len(close.q) - chunk + 1, chunk):
                 t0 = time.perf_counter()
-                scene.step_chunk(close.q[i : i + CHUNK], close.gripper[i : i + CHUNK])
+                scene.step_chunk(close.q[i : i + chunk], close.gripper[i : i + chunk])
                 times.append(time.perf_counter() - t0)
         t = np.array(times)
         print(
-            f"R3: {label}: {np.median(t) * 1e3:.1f} ms per {CHUNK}-frame chunk "
+            f"R3: {label}: {np.median(t) * 1e3:.1f} ms per {chunk}-frame chunk "
             f"(median of {len(t)}; "
-            f"min {t.min() * 1e3:.1f}, max {t.max() * 1e3:.1f}); {CHUNK * num.substeps} steps"
+            f"min {t.min() * 1e3:.1f}, max {t.max() * 1e3:.1f}); {chunk * num.substeps} steps"
         )
 
 
@@ -146,12 +147,13 @@ def main() -> int:
     ap.add_argument("--every", type=int, default=10, help="render every n-th frame")
     ap.add_argument("--draws", type=int, default=1000, help="R2: prior draws")
     ap.add_argument("--repeats", type=int, default=3, help="R3: runs per setting")
+    ap.add_argument("--chunk", type=int, default=CHUNK, help="R3: frames per timed chunk")
     args = ap.parse_args()
     cfg = ts.load_scene_config()
     close = ts.scripted_close(cfg)
     report(cfg, close)
     r2(cfg, args.draws, seed=0)
-    r3(cfg, close, args.repeats)
+    r3(cfg, close, args.repeats, args.chunk)
     if not args.no_render:
         paths = render(cfg, close, args.out, args.every)
         shown = args.out.relative_to(REPO) if args.out.is_relative_to(REPO) else args.out

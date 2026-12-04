@@ -92,6 +92,7 @@ nav:
       - twin.cameras: reference/twin.cameras.md
       - twin.compare: reference/twin.compare.md
       - twin.conformal: reference/twin.conformal.md
+      - twin.controller: reference/twin.controller.md
       - twin.demo_check: reference/twin.demo_check.md
       - twin.demo_data: reference/twin.demo_data.md
       - twin.gripper: reference/twin.gripper.md
@@ -103,6 +104,7 @@ nav:
       - twin.repo_import: reference/twin.repo_import.md
       - twin.robot: reference/twin.robot.md
       - twin.scene: reference/twin.scene.md
+      - twin.sensitivity: reference/twin.sensitivity.md
       - twin.session: reference/twin.session.md
       - twin.transforms: reference/twin.transforms.md
       - twin.verdict: reference/twin.verdict.md

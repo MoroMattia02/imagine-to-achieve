@@ -7,7 +7,7 @@ Every departure from the plan, with what the plan says, what was done instead, w
 was approved, is tracked in \code{docs/thesis/open\_items\_and\_deviations.md}. ``The plan'' means,
 in order of precedence, the proposal (\cref{ch:proposal}), the data-free roadmap, the implementation
 plan and the detailed guide. This chapter lists only the decisions marked \emph{Approved} there,
-as of 2 December 2026.
+as of 4 December 2026.
 
 \section{Approved decisions}
 
@@ -88,6 +88,25 @@ WP 2.3 & The scripted close is one straight line through the lid's top edge at $
 closed-lid point (the specification's start, angle and end point over-determined it). The hold test
 is checked against the simulation from $\theta_{\text{hold,min}}=15^\circ$, where it binds; the servo
 tracking test uses the frames before the descent and before the twin's first contact. & 2 Dec\\
+Step 1 (O33) & A lid that falls shut near closed is a new parameter $\theta_{\text{snap}}$ of $\psi$:
+below it a closing torque $\texttt{frictionloss}+m\,g\,l_c$ acts on the lid (placeholder);
+$\theta_{\text{snap}}=0$ (the default) means no such effect. Prior $\mathcal U[0^\circ,20^\circ]$;
+a draw's hold condition applies on $[\theta_{\text{snap}},\theta_0]$. Not a drawn
+$\theta_{\text{hold,min}}$, which would only raise the hinge friction. & 2 Dec\\
+Step 1 (O33) & $\theta_{\text{snap}}$ is drawn only by the opt-in prior
+(\code{ParamPrior(cfg, snap=True)}); $\Theta$ for verdicts and the fit of $p(\psi)$ must use it.
+The default prior stays WP~2.3's bit for bit, only so that WP~2.3's tests and results stay
+comparable. & 4 Dec\\
+WP 2.3 (O35) & The gripper stays baked at 229/255 (pads 6.4\,mm apart in Menagerie's model);
+revisited only if the side camera's silhouettes show the gap. & 2 Dec\\
+WP 3.4\,+\,6.2 & The controller's former placeholder \code{PhysicsParams.controller\_lag\_frames} is
+removed with the one WP~2.3 test that only checked it was unused (the specification asked both to
+remove it and to keep WP~2.3's tests unchanged); the controller is its own stage. & 4 Dec\\
+WP 3.4 & Geometry columns of the sensitivity sweep, for comparison: $\theta_0\pm5^\circ$, laptop yaw
+$\pm10^\circ$, hinge setback and height $\pm1$\,cm. & 4 Dec\\
+WP 6.2 (M3) & The controller is a delay plus a first-order lag, chosen by the rule fixed before the
+fit (lowest calibration median; a simpler model wins within 0.05\,mm): M1, one shared gain,
+$d=2$ frames, $K=0.2217$ (\cref{twin:sec:controller}). & 2 Dec (rule)\\
 \bottomrule
 \end{longtable}}
 

@@ -28,8 +28,14 @@ relative to the simulator.
 
 Hold condition (spec section 4): with lid mass m, hinge-to-COM distance l_c and the gravity
 torque tau_g(theta) = m g l_c |cos(theta - beta)|, the lid holds at every angle of the working
-range [theta_hold_min, theta0] iff frictionloss >= max tau_g over that range
-(``hold_requirement``).
+range [theta_low, theta0] iff frictionloss >= max tau_g over that range (``hold_requirement``).
+theta_low is ``theta_hold_min`` (WP 2.3) unless psi has a positive ``theta_snap``.
+
+Falling shut near closed (O33, WP 3.4 + 6.2, ``docs/thesis/wp34_62_spec.md`` section 0): below
+``theta_snap`` a closing torque frictionloss + m g l_c (placeholder, enough to close at any
+angle; ``snap_torque``) acts on the lid, applied inside the substeps as a passive generalized
+force; theta_snap = 0 means no such effect and the code path is not entered, so the default psi
+gives WP 2.3's rollouts bit for bit. A draw's hold condition then applies on [theta_snap, theta0].
 """
 
 from __future__ import annotations
@@ -218,8 +224,10 @@ class PhysicsParams:
     """One element psi of the parameter belief (spec section 4; guide section 4).
 
     ``hinge_frictionloss`` must reach ``hold_requirement`` or the lid falls without the robot
-    (``hold_ok``). ``controller_lag_frames`` is not used by the scene: the controller (lag 0-10
-    frames, fitted 6) is a separate stage before it (WP 3.4/6.2), where this field goes.
+    (``hold_ok``). ``theta_snap`` (O33, WP 3.4 + 6.2): below it the lid falls shut
+    (``snap_torque``); 0 means no such effect (the default). The controller (delay and gains) is
+    not part of the scene: it is the stage before it (``twin.controller``, WP 3.4 + 6.2), so the
+    former ``controller_lag_frames`` field is gone.
     """
 
     hinge_frictionloss: float  # N m
@@ -229,21 +237,26 @@ class PhysicsParams:
     base_mass: float  # kg
     mu_finger_lid: float
     mu_base_table: float
-    controller_lag_frames: float = 0.0  # not used by the scene (WP 3.4/6.2)
+    theta_snap: float = 0.0  # rad; below it the lid falls shut (O33); 0 = no such effect
 
     @classmethod
     def from_config(cls, cfg: SceneConfig, geometry: LaptopGeometry) -> PhysicsParams:
-        """Default psi: frictionloss = ``physics.hinge_frictionloss_factor`` x the requirement."""
+        """Default psi: frictionloss = ``physics.hinge_frictionloss_factor`` x the requirement.
+
+        The requirement is on [theta_hold_min, theta0] (WP 2.3); ``physics.theta_snap`` is 0.
+        """
         m, c = cfg.value("laptop.lid_mass"), cfg.value("laptop.lid_com_fraction")
+        theta_snap = cfg.value("physics.theta_snap")
         return cls(
             hinge_frictionloss=cfg.value("physics.hinge_frictionloss_factor")
-            * hold_requirement(geometry, m, c),
+            * hold_requirement(geometry, m, c, theta_low=hold_range_low(geometry, theta_snap)),
             hinge_damping=cfg.value("physics.hinge_damping"),
             lid_mass=m,
             lid_com_fraction=c,
             base_mass=cfg.value("laptop.base_mass"),
             mu_finger_lid=cfg.value("physics.mu_finger_lid"),
             mu_base_table=cfg.value("physics.mu_base_table"),
+            theta_snap=theta_snap,
         )
 
 
@@ -341,9 +354,30 @@ class GripperModel:
 # --- hold condition, placement ------------------------------------------------------------------
 
 
-def hold_requirement(geometry: LaptopGeometry, lid_mass: float, lid_com_fraction: float) -> float:
-    """max over theta in [theta_hold_min, theta0] of m g l_c |cos(theta - beta)| [N m]."""
-    lo = geometry.theta_hold_min - geometry.base_tilt
+def hold_range_low(geometry: LaptopGeometry, theta_snap: float) -> float:
+    """Lower end of the angle range where the lid must hold [rad].
+
+    ``theta_snap`` when it is positive (O33: below it the lid falls shut, so it need not hold
+    there); otherwise WP 2.3's ``theta_hold_min``, so the default psi (theta_snap = 0) keeps WP
+    2.3's hold requirement and prior bit for bit (your decision of 4 Dec).
+    """
+    return theta_snap if theta_snap > 0.0 else geometry.theta_hold_min
+
+
+def hold_requirement(
+    geometry: LaptopGeometry,
+    lid_mass: float,
+    lid_com_fraction: float,
+    *,
+    theta_low: float | None = None,
+) -> float:
+    """max over theta in [theta_low, theta0] of m g l_c |cos(theta - beta)| [N m].
+
+    ``theta_low`` defaults to ``geometry.theta_hold_min`` (WP 2.3); a psi with a positive
+    ``theta_snap`` uses ``hold_range_low(geometry, theta_snap)``.
+    """
+    low = geometry.theta_hold_min if theta_low is None else theta_low
+    lo = low - geometry.base_tilt
     hi = geometry.lid_angle0 - geometry.base_tilt
     cands = [lo, hi] + [
         k * math.pi for k in range(math.ceil(lo / math.pi), math.floor(hi / math.pi) + 1)
@@ -353,9 +387,29 @@ def hold_requirement(geometry: LaptopGeometry, lid_mass: float, lid_com_fraction
 
 
 def hold_ok(geometry: LaptopGeometry, params: PhysicsParams) -> bool:
-    """The analytic hold test: frictionloss >= ``hold_requirement`` (conservative vs MuJoCo)."""
-    req = hold_requirement(geometry, params.lid_mass, params.lid_com_fraction)
+    """The analytic hold test: frictionloss >= ``hold_requirement`` (conservative vs MuJoCo).
+
+    On [``hold_range_low(geometry, params.theta_snap)``, theta0]: [theta_snap, theta0] for a psi
+    that falls shut below theta_snap, WP 2.3's [theta_hold_min, theta0] otherwise.
+    """
+    req = hold_requirement(
+        geometry,
+        params.lid_mass,
+        params.lid_com_fraction,
+        theta_low=hold_range_low(geometry, params.theta_snap),
+    )
     return params.hinge_frictionloss >= req
+
+
+def snap_torque(geometry: LaptopGeometry, params: PhysicsParams) -> float:
+    """Closing torque below ``theta_snap`` [N m]: frictionloss + m g l_c (O33, placeholder).
+
+    It beats the hinge friction by the largest gravity torque the lid can have, so the lid
+    closes from any angle below theta_snap (a magnet, spring or detent; whether the T430 has one
+    is a lab question).
+    """
+    lc = params.lid_com_fraction * geometry.lid_depth
+    return params.hinge_frictionloss + params.lid_mass * GRAVITY * lc
 
 
 def placement_fraction(geometry: LaptopGeometry) -> float:
@@ -445,6 +499,7 @@ class ChunkRollout:
     finger_lid_force: np.ndarray  # (H,) N, largest summed normal force of the finger-lid contacts
     first_contact_to_top_edge: float  # m, first finger-lid contact point to the lid's top edge
     instability_warnings: int  # MuJoCo BADQACC/BADQPOS/BADQVEL warnings during the chunk
+    snap_active: np.ndarray  # (H,) bool: the theta_snap closing torque acted in some substep
 
 
 # --- the scene ----------------------------------------------------------------------------------
@@ -503,6 +558,7 @@ class LaptopScene:
         self._index()
         self._q_prev = np.zeros(6)
         self._gripper_last = 1.0
+        self._snap_torque = snap_torque(self.geometry, self.params)
 
     # -- model ----------------------------------------------------------------------------------
 
@@ -734,7 +790,8 @@ class LaptopScene:
     def reset(self, state: SceneState) -> None:
         """Place the laptop ``reset_drop`` above the table and the arm at ``state.q``; settle.
 
-        The settled state (``settle_time``) is the episode start.
+        The settled state (``settle_time``) is the episode start. With a positive
+        ``params.theta_snap`` the closing torque also acts during the settle.
         """
         mj, m, d, g = self._mj, self.model, self.data, self.geometry
         lo, hi = g.lid_range
@@ -752,9 +809,25 @@ class LaptopScene:
         d.ctrl[self._servo] = q
         d.ctrl[self._ff] = 0.0
         mj.mj_forward(m, d)
-        mj.mj_step(m, d, int(round(self.numerical.settle_time / self.numerical.timestep)))
+        n_settle = int(round(self.numerical.settle_time / self.numerical.timestep))
+        if self.params.theta_snap > 0.0:
+            for _ in range(n_settle):
+                self._apply_snap()
+                mj.mj_step(m, d)
+        else:  # theta_snap = 0: WP 2.3's settle, unchanged
+            mj.mj_step(m, d, n_settle)
         self._q_prev = q.copy()
         self._gripper_last = float(state.gripper)
+
+    def _apply_snap(self) -> bool:
+        """Set the theta_snap closing torque for the next substep; True if it acts (O33).
+
+        Called only when ``params.theta_snap > 0``: a passive, deterministic generalized force on
+        the lid hinge, -``snap_torque`` (closing) while the lid angle is below theta_snap, else 0.
+        """
+        active = bool(self.data.qpos[self._lid_q] < self.params.theta_snap)
+        self.data.qfrc_applied[self._lid_v] = -self._snap_torque if active else 0.0
+        return active
 
     def _base_pose(self) -> tuple[np.ndarray, np.ndarray]:
         d = self.data
@@ -819,6 +892,9 @@ class LaptopScene:
 
         ``gripper (H,)`` is the commanded gripper value: it does not move the baked fingers, and a
         value outside the closed band sets ``gripper_commanded_open`` on that frame (and is logged).
+        With a positive ``params.theta_snap`` the closing torque is set before every substep
+        (``snap_active``); the targets are the controller's output q_hat when a controller stage
+        runs before the scene (``twin.session``), the commanded joints otherwise.
         """
         mj, m, d, n = self._mj, self.model, self.data, self.numerical
         q_targets = np.asarray(q_targets, dtype=np.float64)
@@ -839,7 +915,8 @@ class LaptopScene:
         t0 = time.perf_counter()
         out = {k: np.zeros(H) for k in ("lid", "pen", "lidv", "basev", "s", "force")}
         wrench = np.zeros(6)
-        flg = {k: np.zeros(H, dtype=bool) for k in ("fl", "ft", "lb")}
+        flg = {k: np.zeros(H, dtype=bool) for k in ("fl", "ft", "lb", "snap")}
+        snap = self.params.theta_snap > 0.0
         grip_pos = np.zeros((H, len(self._grip_geoms), 3))
         qpos, qvel, tcp, base, states = (
             np.zeros((H, m.nq)),
@@ -857,6 +934,8 @@ class LaptopScene:
             s_frame = math.nan
             for k in range(1, S + 1):
                 d.ctrl[self._servo] = self._q_prev + (q_t - self._q_prev) * (k / S)
+                if snap:
+                    flg["snap"][t] |= self._apply_snap()
                 mj.mj_step(m, d)
                 nc = d.ncon
                 if nc:
@@ -921,6 +1000,7 @@ class LaptopScene:
             finger_lid_force=out["force"],
             first_contact_to_top_edge=first_edge,
             instability_warnings=warn,
+            snap_active=flg["snap"],
         )
 
     # -- kinematic checks (probe_feasible, Step 6.2) ---------------------------------------------
@@ -973,6 +1053,13 @@ class ParamPrior:
     (``rejection_rate``). The hinge friction is drawn as a factor of the drawn lid's own hold
     requirement, so with factors >= 1 nothing is rejected; the test is conservative relative to
     the simulator (noslip holds 1-10 % beyond it).
+
+    ``snap=True`` (O33, WP 3.4 + 6.2; your decision of 4 Dec) also draws ``theta_snap`` from
+    ``prior.theta_snap``, as the last draw of each sample, and the friction factor and the hold
+    test then apply on [theta_snap, theta0] (``hold_range_low``). **The prior used to build Theta
+    for verdicts (T7, WP 5.1) and to fit p(psi) (Step 5.1) must use snap=True.** The default
+    ``snap=False`` (theta_snap = 0, WP 2.3's prior bit for bit) exists only to keep WP 2.3's
+    tests and results comparable.
     """
 
     _FIELDS = (
@@ -985,9 +1072,16 @@ class ParamPrior:
         "mu_base_table",
     )
 
-    def __init__(self, config: SceneConfig | None = None, geometry: LaptopGeometry | None = None):
+    def __init__(
+        self,
+        config: SceneConfig | None = None,
+        geometry: LaptopGeometry | None = None,
+        *,
+        snap: bool = False,
+    ):
         self.config = load_scene_config() if config is None else config
         self.geometry = LaptopGeometry.from_config(self.config) if geometry is None else geometry
+        self.snap = snap
         self.n_drawn = 0
         self.n_rejected = 0
 
@@ -1007,8 +1101,14 @@ class ParamPrior:
     def sample(self, rng: np.random.Generator) -> PhysicsParams:
         while True:
             x = {k: self._draw(rng, k) for k in self._FIELDS}
+            theta_snap = self._draw(rng, "theta_snap") if self.snap else 0.0
             lid_mass = x["lid_mass_factor"] * self.config.value("laptop.lid_mass")
-            req = hold_requirement(self.geometry, lid_mass, x["lid_com_fraction"])
+            req = hold_requirement(
+                self.geometry,
+                lid_mass,
+                x["lid_com_fraction"],
+                theta_low=hold_range_low(self.geometry, theta_snap),
+            )
             p = PhysicsParams(
                 hinge_frictionloss=x["hinge_frictionloss_factor"] * req,
                 hinge_damping=x["hinge_damping"],
@@ -1017,6 +1117,7 @@ class ParamPrior:
                 base_mass=x["base_mass"],
                 mu_finger_lid=x["mu_finger_lid"],
                 mu_base_table=x["mu_base_table"],
+                theta_snap=theta_snap,
             )
             self.n_drawn += 1
             if hold_ok(self.geometry, p):

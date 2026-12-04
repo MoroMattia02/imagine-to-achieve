@@ -3,14 +3,17 @@
 What happens when the code runs. Boxes are functions; an arrow means "calls"; the second line of
 a box gives the data passed, with shapes for one chunk. Dashed boxes are not implemented yet.
 
-## One chunk through the twin (today: kinematics only)
+## One chunk through the twin
 
-The path every chunk will take in training. It is what `TwinSession.step_chunk` runs today; once
-a scene is attached (T3, WP 2.3), the dashed call adds the physics; the session has not been run with a scene yet.
+The path every chunk will take in training: what `TwinSession.step_chunk` runs. With a controller
+(WP 3.4 + 6.2) the commanded joints pass through the controller model before the scene; with a
+scene (T3, WP 2.3) the physics runs on the controller's output. Both are tested through the
+session (C6, two chunks in free space); running it with the samples of Θ is T7.
 
 ```mermaid
 flowchart TD
     ss["TwinSession.step_chunk(actions)<br/>actions (32, 10); stored eef_state (7,) and q (6,)<br/>→ ChunkResult; keeps next_state and q[-1] for the next chunk"]
+    ctl["ControllerModel.step(q_cmd)<br/>delay d, first-order lag K; state carried across chunks<br/>→ q_hat (64, 6); without a controller q_hat = q_cmd"]
     a2j["ActionsToJoints.step_chunk(state, actions, q)<br/>→ JointChunk: q (64, 6), gripper (64,), eef, action_check, ik, next_state (7,)"]
     chk["check_actions(actions)<br/>→ ActionReport; raises on hard errors"]
     e2t["actions_to_eef_targets(state, actions)<br/>torch, float32, autocast off<br/>→ EEFTargets: ctrl_states (1, 64, 7), ctrl_condition, next_state"]
@@ -24,7 +27,7 @@ flowchart TD
     dls["ik_dls(T_BE[i], q_prev)<br/>64 times, each seeded with the previous solution"]
     inner["fk · pose_error (so3_log) · jacobian (joint_frames) · SVD"]
     br["branch_of(q_i)<br/>flags: converged, at limit, speed, branch switch, σ_min"]
-    sc["scene.step_chunk(q, gripper)<br/>only if a scene is attached (T3, WP 2.3: first-order hold, 16 substeps)"]:::planned
+    sc["scene.step_chunk(q_hat, gripper)<br/>only if a scene is attached (T3, WP 2.3: first-order hold, 16 substeps)<br/>→ ChunkRollout (64 frames)"]
     ss --> a2j
     a2j --> chk
     a2j --> e2t
@@ -38,8 +41,8 @@ flowchart TD
     tp --> dls
     dls --> inner
     tp --> br
-    ss -.-> sc
-    classDef planned stroke-dasharray: 5 5
+    ss --> ctl
+    ss --> sc
 ```
 
 `repo.*` are the repo's own functions in `eef_pose_adapter.py`, loaded by path. Two design points
@@ -48,9 +51,11 @@ are visible in the call tree:
 - **The repo functions are called, not re-implemented.** `actions_to_eef_targets` goes through
   the same three functions as `CtrlWorldEnv._convert_via_analytic_ur5_rot6d` in production, in
   float32, so the twin's 64 targets equal Ctrl-World's conditioning bit for bit.
-- **The two pieces of state are chained.** The EEF state for the next chunk is the repo's
+- **The pieces of state are chained.** The EEF state for the next chunk is the repo's
   `next_state` (open loop, like Ctrl-World); the IK seed for the next chunk is the last solved
-  joint vector. So the arm follows exactly the commanded path; if it cannot, the IK flags say so.
+  (commanded) joint vector; the controller keeps its last d commands and q_hat. So the commanded
+  path is exactly the policy's; if IK cannot follow it, the flags say so; the arm in the scene
+  lags it as the real arm does (fitted on the demos: d = 2 frames, K = 0.2217).
 
 ## Model generation, rendering and the viewer
 
@@ -222,6 +227,35 @@ flowchart TD
     ld --> tp --> dd --> gap --> rep
     dd --> cam --> rep
 ```
+
+## Identifiability and the controller fit (WP 3.4 + 6.2)
+
+Two scripts, both CPU only. Part A (`scripts/twin_sensitivity.py`) runs every scene simulation
+through `run_many`, which keeps the order, so a process pool gives the same arrays as a serial run:
+
+```mermaid
+flowchart TD
+    plan["default_plan(cfg)<br/>12 columns, S1-S4, 10 snap-prior draws (seed 20261204)"]
+    scen["build_scenarios(cfg)<br/>scripted_close at 45, 35, 55 deg; S4 = S1 to 10 deg + lift + hold"]
+    sim["SceneSimulator(cfg, scenarios)(name, values)<br/>LaptopScene(params, geometry).reset, step_chunk → Outputs"]
+    gs["global_sweep(columns, S1-S4, sim)<br/>5 points per column → max Δθ, base displacement"]
+    loc["local_sensitivity(psi columns, S1-S4, sim, [default, draws])<br/>×1.1, /1.1 → S_tj, norms, cosines, condition"]
+    cls["classify(sweep, local)<br/>visible in demos / off-demo only / invisible; confounded pairs"]
+    rec["recover(visible psi, S1-S3, sim, targets)<br/>500 random draws, pattern-search refine"]
+    plan --> scen --> sim
+    sim --> gs --> cls
+    sim --> loc --> cls
+    cls --> rec
+```
+
+Part B (`scripts/fit_twin_controller.py`) works on the joint backup of the demos:
+`episode_joints(data, split.fit)` → `fit_controller(episodes, model)` for M0, M1, M2 (for each
+d in 0..10: a grid over K, then golden-section search; `_sse` runs the model over all episodes at
+once) → `tcp_errors` on the calibration half → `select_model` → `configs/twin_controller.json`.
+R4 runs `demo_check.track_episode` (the production conversion and IK) and then the chosen
+`ControllerModel` chunk by chunk; R5 compares the residual in the WP 6.3 descent segment
+(`lid_descent.detect_descent`) with the free frames, and replays episodes 4, 14, 24 in the scene
+(`replay_measured_joints`) for the twin's yield.
 
 ## The FK reference fixture
 

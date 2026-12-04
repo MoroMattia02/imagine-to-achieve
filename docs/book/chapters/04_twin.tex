@@ -267,7 +267,8 @@ Together, \cref{twin:sec:actions,twin:sec:ik} are the action conversion $T_S$ of
 \item \textbf{Laptop.} Base on a free joint (box plus a battery \emph{capsule} along the rear bottom edge that raises the rear by $\beta\approx2^\circ$), lid on a hinge with \code{frictionloss}, \code{damping} and \code{armature}; closed is the joint's lower limit and lid--base contact is excluded, so the two never fight. Dimensions from the T430 spec sheet; the hinge position and the lid's start angle $\theta_0=45^\circ$ are placeholders until the calibrated side camera (WP~3.3, O31). The hinge is on the robot's side: the Step~0 look at three demonstrations (episodes 4, 14, 24) showed it, and corrected the specification, which had the laptop turned the other way.
 \item \textbf{Placement.} The laptop's forward axis (hinge $\to$ front) is the circular-mean descent direction of the fitting half ($160.3^\circ$); the closed-lid TCP point lies on the lid's centre line at $f L$ from the hinge, $f=\cos\theta_0+s/L$ with $s$ the measured horizontal shift of the descent, so that the fingertip meets the lid's top edge at $\theta_0$ and then moves $s$ outward.
 \item \textbf{Gripper.} MuJoCo Menagerie's 2F-85, simulated to rest at the measured closed position and baked into one rigid body without joints (\code{robotiq\_2f85\_closed.xml}, generated): the meshes for the picture, the four pad boxes and a body box for contact. The fingers close along the hinge line (Step~0). A commanded opening sets a per-frame flag and changes nothing: the real fingers are taped shut, so a video that shows them opening is a real discrepancy.
-\item \textbf{Arm.} The UR5 of \cref{twin:sec:robot} with gravity compensation and a near-ideal servo: a stiff position servo plus a velocity servo on the feed-forward velocity, targets as a first-order hold over the 16 substeps of each 30\,Hz frame. The real controller (lag about 6 frames, gains) is a separate stage before the scene (WP~3.4/6.2), so the scene adds no dynamics of its own.
+\item \textbf{Arm.} The UR5 of \cref{twin:sec:robot} with gravity compensation and a near-ideal servo: a stiff position servo plus a velocity servo on the feed-forward velocity, targets as a first-order hold over the 16 substeps of each 30\,Hz frame. The real controller (a delay and a lag) is a separate stage before the scene (\cref{twin:sec:controller}), so the scene adds no dynamics of its own.
+\item \textbf{Falling shut near closed} (O33, WP~3.4\,+\,6.2). $\psi$ has an angle $\theta_{\text{snap}}$: below it a closing torque $\texttt{frictionloss}+m\,g\,l_c$ acts on the lid (enough to close it from any angle; the magnitude is a placeholder), as a magnet, spring or detent would. $\theta_{\text{snap}}=0$, the default, means no such effect and skips the code path, so the default $\psi$ reproduces WP~2.3's rollouts bit for bit. Whether the T430's lid snaps shut is a lab question.
 \item \code{LaptopScene}: \code{mjcf\_xml()}, \code{reset(state)} (place, drop 1\,mm, settle 0.5\,s with the arm held), \code{step\_chunk(q\_targets, gripper)} $\to$ \code{ChunkRollout} (lid angle, contacts, penetration, base pose, contact force, the flag), \code{get\_state()}, and \code{table\_collision(q\_path)} for the third condition of $\mathcal A_{\text{feas}}$ (Step~6.2).
 \end{itemize}
 \end{incode}
@@ -275,9 +276,10 @@ Together, \cref{twin:sec:actions,twin:sec:ik} are the action conversion $T_S$ of
 \begin{newc}{why the hinge friction has a lower bound}
 A real lid stays where you leave it because dry friction in the hinge holds it against gravity. In the twin this is \code{frictionloss}; it must exceed the gravity torque of the lid over the working range, or the lid falls shut with no robot contact. A twin with too little friction would ``agree'' with an imagined video in which the lid closes by itself, exactly the failure the referee must catch. With lid mass $m$, hinge-to-centre-of-mass distance $l_c$ and the base tilt $\beta$, the lid's angle above the horizontal is $\theta-\beta$ and the condition is
 \[
-\texttt{frictionloss}\;\ge\;\max_{\theta\in[\theta_{\text{hold,min}},\,\theta_0]}\, m\,g\,l_c\,\lvert\cos(\theta-\beta)\rvert .
+\texttt{frictionloss}\;\ge\;\max_{\theta\in[\theta_{\text{low}},\,\theta_0]}\, m\,g\,l_c\,\lvert\cos(\theta-\beta)\rvert ,
+\qquad \theta_{\text{low}}=\begin{cases}\theta_{\text{snap}} & \theta_{\text{snap}}>0,\\ \theta_{\text{hold,min}}=15^\circ & \text{otherwise.}\end{cases}
 \]
-The prior $p(\psi)$ draws the hinge friction as 1--5 times this requirement and rejects any draw that fails it; the null-action test (P8) checks the simulator: zero commanded motion must leave every body still.
+The prior $p(\psi)$ draws the hinge friction as 1--5 times this requirement and rejects any draw that fails it; the null-action test (P8) checks the simulator: zero commanded motion must leave every body still. A lid that should fall shut near closed is not a lower $\theta_{\text{hold,min}}$ (that only raises the friction, so the lid still never falls) but a positive $\theta_{\text{snap}}$. The prior draws $\theta_{\text{snap}}\sim\mathcal U[0^\circ,20^\circ]$ only when asked (\code{ParamPrior(cfg, snap=True)}); the set $\Theta$ used for verdicts must be built that way, and the default without it exists only to keep WP~2.3's results comparable.
 \end{newc}
 
 \begin{newc}{dry friction is soft in MuJoCo}
@@ -285,6 +287,41 @@ MuJoCo solves friction as a \emph{soft} constraint, so a lid held by \code{frict
 \end{newc}
 
 \textbf{MuJoCo layout.} \code{qpos}: 6 arm hinges, the laptop base's free joint (7 numbers: position and a unit quaternion), the lid hinge (1); no finger joints. Acceptance (spec, fixed before the first run): the scripted close shuts the lid without moving the base, and the first finger contact lies at the lid's top edge with no lid motion before it; the null action leaves every body within $10^{-6}$\,m for 5\,s; runs are bit-for-bit deterministic; 200 prior draws are stable; halving the timestep changes the lid angle by $<0.5^\circ$ at the end and $<1^\circ$ at any frame; the hold test agrees with the simulation; the servo tracks the measured joints of three demonstrations within 0.5\,mm (median). Results: \code{docs/thesis/progress.md}.
+
+%---------------------------------------------------------------------
+\subsection{The controller stage (proposal Step 3, M3) \done}\label{twin:sec:controller}
+\textbf{What it does.} Turns the commanded joints $q^{\text{cmd}}$ of a chunk into the joints the real arm would actually reach, $\hat q$, which then drive the scene. Assumption M3 of the proposal: the twin reproduces the robot's controller, its delay and gains. Built in WP~3.4\,+\,6.2 (\code{docs/thesis/wp34\_62\_spec.md}).
+
+\begin{newc}{a delay and a first-order lag}
+Per 30\,Hz frame, after a reset at frame 0,
+\[
+\hat q(t)=\hat q(t-1)+K\odot\bigl(q^{\text{cmd}}(t-d)-\hat q(t-1)\bigr)\quad(t>d),\qquad \hat q(t)=q_0\quad(t\le d).
+\]
+The arm answers a command $d$ frames late, then closes a fixed share $K\in(0,1]$ of the remaining gap each frame ($\odot$: joint by joint). On a ramp this adds $(1-K)/K$ frames of lag to the delay. Three models: M0 is the delay only ($K=1$, an exact shift), M1 has one $K$ for all joints, M2 one per joint.
+\end{newc}
+
+\textbf{Looked at first.} Before any test, the commanded and measured joints of three fitting-half demonstrations (episodes 5, 17, 33) showed a smooth approach with no overshoot, no rate limit and no steps, and a delay that looked constant, so the model family above was kept.
+
+\textbf{Fit and choice.} Least squares on the joints over the fitting half (a grid over $d=0..10$; for each $d$ a grid over $K$, then golden-section search), frames $[11, L-3]$ of each episode; evaluated on the calibration half by the TCP error between FK$(\hat q)$ and FK$(q^{\text{meas}})$, the measure of WP~6.1. The rule, fixed before the run: the lowest calibration median wins, but a simpler model wins within 0.05\,mm of it.
+
+\begin{center}\small
+\begin{tabular}{@{}lccc@{}}
+\toprule
+Model & $d$ (frames) & $K$ & calibration median TCP error\\
+\midrule
+M0 & 5 & 1 & 1.76\,mm\\
+\textbf{M1} & \textbf{2} & \textbf{0.2217} & \textbf{0.54\,mm} (p95 2.41, max 8.84)\\
+M2 & 2 & 0.22--0.32 per joint & 0.55\,mm\\
+\bottomrule
+\end{tabular}
+\end{center}
+M1 is chosen: 2 frames (67\,ms) of delay, then a lag that closes 22\,\% of the remaining gap per frame (time constant $-1/\ln(1-K)\approx4$ frames). WP~6.1's plain 6-frame shift gave 1.61\,mm on the same half; on a ramp M1 lags $2+(1-0.2217)/0.2217\approx5.5$ frames, so the shift was the right order but missed the smoothing. End to end (recorded actions $\to$ 10-D $\to$ \code{ActionsToJoints} $\to$ M1, the controller's state carried across 64-frame chunks), the twin's arm is 0.57\,mm from the measured one (median; 11.8\,mm without the controller stage).
+
+\begin{incode}[: \code{src/twin/controller.py}, \code{configs/twin\_controller.json}]
+Fitted by \code{scripts/fit\_twin\_controller.py}. \code{ControllerModel(delay, gain)} with \code{reset(q0)} and \code{step(q\_cmd)}; it keeps the last $d$ commands and $\hat q$ between chunks, so a trajectory stepped in 64-frame chunks equals the same trajectory stepped at once, bit for bit. \code{fit\_controller}, \code{fit\_on\_split} (fitting half only), \code{select\_model}, \code{tcp\_errors}; the fitted models are read with \code{load\_controller\_params()}. The session runs actions $\to$ \code{ActionsToJoints} $\to$ \code{ControllerModel} $\to$ \code{LaptopScene}.
+\end{incode}
+
+\textbf{Does contact show in the residual?} No. Over the 36 demonstrations with a detected descent, M1's residual in the descent is not larger than in free motion (median of the per-episode medians 0.47\,mm against 0.70\,mm). While the fingers push the lid (episodes 4, 14, 24, contact by eye to the closed lid) it stays at 0.46--0.51\,mm (median, max 1.1--3.4\,mm), whereas the twin's own servo yields 0.12--0.15\,mm (median, max 0.6--2.9\,mm) at up to 61\,N. The residual mixes contact with model error, so this is indicative only (O36).
 
 %---------------------------------------------------------------------
 \subsection{Cameras and rendering (milestones T0, T4) \skel}\label{twin:sec:render}
@@ -327,18 +364,46 @@ Instead of reading the laptop's pose from the image with a learned detector, the
 \textbf{What it does.} Fixes everything the twin does not know from first principles, using real demonstrations only, before any RL run:
 \begin{itemize}
 \item \textbf{$p(\psi)$}: replay each fit-half demonstration in the twin (first frame from the initialiser, recorded actions through T2), and keep the parameter values whose rendered change matches the real video's change. The result is a set of $K$ samples (about 16 used per rollout).
-\item \textbf{Controller lag and gains}: from commanded versus recorded robot states ($T_{WB}$ is the identity, $W=B$).
+\item \textbf{Controller delay and gains}: done, from commanded versus recorded joints (\cref{twin:sec:controller}).
 \item \textbf{Phase map}: in which phases (free motion, contact, after contact) the twin is closer to the real video than Ctrl-World. The twin is consulted only there.
 \item \textbf{Thresholds}: appearance floor $\eta_0$ and $\eta=2\eta_0$, Ctrl-World significance $s_0$, divergence scale $m_k$ and conformal threshold $q_\alpha$ (computed on the calibration half; $m_k$ of chunk 5 pooled with chunk 4, since only 9 demonstrations reach chunk 5, decided 1 Dec 2026).
 \end{itemize}
 All of these are small and are saved as JSON next to the scene cache (file names to be fixed; roadmap WP 1.5, 3.4).
+
+\textbf{What the demonstrations can pin down} (WP~3.4, synthetic). Before fitting $p(\psi)$ on real videos, the scene was asked which parameters change what a calibrated camera could see: the lid angle $\theta(t)$ and the base pose. Each parameter was swept alone over its prior range (5 points) in four scenarios: the scripted close started at $\theta_0=45^\circ$, $35^\circ$, $55^\circ$ (S1--S3, demo-like) and an off-demo one (S4: the S1 push stopped where the lid reaches $10^\circ$, then the arm lifts away). Rule, fixed before the run: \emph{visible in demos} if $\theta(t)$ moves by $\ge1^\circ$ at some frame or the base by $\ge2$\,mm in S1--S3; \emph{off-demo only} if only S4 shows it; otherwise \emph{invisible}. The thresholds are provisional until the side camera's precision is known (WP~3.3).
+
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{3.2cm}cccc>{\raggedright\arraybackslash}X@{}}
+\toprule
+Parameter (range) & S1 & S2 & S3 & S4 & Verdict\\
+\midrule
+hinge friction (0.53--2.65\,N\,m) & 0.76 & 0.67 & 2.28 & 9.56 & visible in demos (S3 only)\\
+hinge damping (0.01--1) & 0.16 & 0.11 & 0.49 & 0.16 & invisible\\
+$\mu$ finger--lid (0.2--1) & 1.07 & 0.09 & 3.61$^{a}$ & 1.07 & visible in demos\\
+$\mu$ base--table (0.3--0.9) & 0.08 & 0.04 & 0.26$^{b}$ & 0.08 & invisible\\
+lid mass (0.35--0.65\,kg) & 0.13 & 0.30 & 0.19 & 0.21 & invisible\\
+lid COM (0.4--0.6 $L$) & 0.08 & 0.11 & 0.19 & 0.08 & invisible\\
+base mass (1.5--3\,kg) & 0.05 & 0.03 & 0.15 & 0.05 & invisible\\
+$\theta_{\text{snap}}$ ($0$--$20^\circ$) & 19.8 & 19.1 & 18.6 & 19.8 & visible in demos\\
+\midrule
+\multicolumn{6}{@{}l}{\emph{geometry, for comparison (not $\psi$)}}\\
+$\theta_0$ ($\pm5^\circ$) & 5.06 & 5.06 & 6.57$^{c}$ & 5.06 & visible\\
+hinge setback ($\pm1$\,cm) & 1.67 & 1.09 & 2.10 & 1.67 & visible\\
+hinge height ($\pm1$\,cm) & 3.52 & 3.06 & 4.05 & 3.52 & visible\\
+laptop yaw ($\pm10^\circ$) & 0.12 & 0.11 & 0.11 & 0.12 & invisible\\
+\bottomrule
+\end{tabularx}
+\end{center}
+{\small Largest $\lvert\Delta\theta(t)\rvert$ over the sweep, in degrees. Base displacement below 2\,mm everywhere except $^{a}$20.3\,mm and $^{c}$74.7\,mm (the fingers drag the laptop); $^{b}$1.2\,mm.\par}
+
+So of the proposal's four main parameters, two are visible in demonstrations (hinge friction, weakly and only when the lid starts at $55^\circ$, and the finger--lid friction) and two are not (hinge damping and base--table friction): there the twin will rely on the prior and on abstention. No two parameters are confounded (no pair with $\lvert\cos\rvert\ge0.95$ between their local sensitivity columns at the default and in 8 of 10 prior draws). The local sensitivity matrix of S1--S3 has condition number 16.8 at the default (without $\theta_{\text{snap}}$, whose column is exactly zero there) and 92 to $8\times10^4$ (median 360) at the draws. A synthetic fit of the three visible parameters from $\theta(t)$ of S1--S3 (500 random draws plus a local refine) reproduced 2 of 5 targets within $0.5^\circ$; the other three stopped at 0.8--1.9$^\circ$ with the hinge friction 1.4--3 times too large, a sign of how weakly the demonstrations constrain it.
 
 %---------------------------------------------------------------------
 \subsection{The per-environment session (milestone T7) \skel}\label{twin:sec:session}
 \textbf{What it does.} Holds the twin of one environment of the RL loop through an episode: reset at the episode's start, one step per chunk with that environment's actions.
 
 \begin{incode}[: \code{src/twin/session.py}]
-\code{TwinSession(actions\_to\_joints, scene=None)} works today in \emph{kinematics-only} mode: \code{reset(eef\_state, q0)} and \code{step\_chunk(actions)} run checks, EEF targets and IK, and keep the open-loop EEF state and the last joint vector; \code{reachability\_summary()} reports the share of chunks with IK failure, limit hits, speed violations, branch switches and action warnings. With a \code{scene}, \code{step\_chunk} also calls \code{scene.step\_chunk} and stores the \code{ChunkRollout} in a \code{ChunkResult} (which also has a \code{renders} dict per camera).
+\code{TwinSession} takes \code{actions\_to\_joints} and, optionally, a \code{scene} and a \code{controller}. \code{reset(eef\_state, q0)} and \code{step\_chunk(actions)} run checks, EEF targets and IK, and keep the open-loop EEF state and the last commanded joint vector; \code{reachability\_summary()} reports the share of chunks with IK failure, limit hits, speed violations, branch switches and action warnings. With a \code{controller} the commanded joints pass through it ($\hat q$, \cref{twin:sec:controller}); with a \code{scene}, \code{step\_chunk} calls \code{scene.step\_chunk}($\hat q$) and stores the \code{ChunkRollout} in a \code{ChunkResult} (which also has $\hat q$ and a \code{renders} dict per camera). Without a controller $\hat q=q^{\text{cmd}}$, bit for bit the same as M0 with $d=0$.
 \end{incode}
 
 \textbf{What it must become} \planned: one session holds the $K\cdot M$ (model, data) pairs of \cref{twin:fig:theta}. The joint targets are computed \emph{once} per chunk (they do not depend on $\psi$ or $x_0$, only on the actions and the start joints) and fed to every pair; each pair returns its \code{ChunkRollout} and renders. That is eq.~(10) of the proposal for all $\vartheta\in\Theta$.
@@ -427,10 +492,11 @@ Conventions, transforms & \done & --\\
 Robot FK and MJCF (T1) & \done & fix the Linux/Windows 1-ulp asset test (WP 1.1)\\
 Actions $\to$ EEF $\to$ joints (T2) & \done{} synthetic & demo check when the dataset arrives (Phase 6)\\
 Headless render (T0) & not started & WP 1.1\\
-Laptop scene, physics (T3) & \done & WP 2.3 (placeholder hinge and lid angle until WP 3.2/3.3)\\
+Laptop scene, physics (T3) & \done & WP 2.3 (placeholder hinge and lid angle until WP 3.2/3.3); $\theta_{\text{snap}}$ (WP 3.4)\\
+Controller (Step 3, M3) & \done & fitted on the demos (WP 6.2): M1, $d=2$, $K=0.2217$\\
 Cameras, masks (T4) & \skel & WP 3.1; real values from the lab or WP 3.3\\
 Initialiser (T5) & \skel & WP 3.2 on synthetic renders, then real frames\\
-Calibration (Step 5) & \planned & WP 1.5 (rules), WP 3.4 (identifiability), then demos\\
+Calibration (Step 5) & \planned{} (identifiability done) & WP 3.3 (side camera), then $p(\psi)$ on the demos (Step 5.1)\\
 Session with $\Theta$ (T7) & \skel{} (kinematics only) & after T3 and T4\\
 Plugin, logging & \planned & WP 5.1, 5.2\\
 \bottomrule

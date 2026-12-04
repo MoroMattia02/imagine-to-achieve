@@ -19,6 +19,7 @@ flowchart TD
         twin_cameras["cameras.py<br/>uses numpy"]
         twin_compare["compare.py<br/>uses numpy"]
         twin_conformal["conformal.py<br/>uses numpy"]
+        twin_controller["controller.py<br/>uses numpy"]
         twin_demo_check["demo_check.py<br/>uses numpy"]
         twin_demo_data["demo_data.py<br/>uses numpy, pyarrow"]
         twin_gripper["gripper.py<br/>uses numpy"]
@@ -30,6 +31,7 @@ flowchart TD
         twin_repo_import["repo_import.py<br/>uses numpy"]
         twin_robot["robot.py<br/>uses numpy"]
         twin_scene["scene.py<br/>uses numpy"]
+        twin_sensitivity["sensitivity.py<br/>uses numpy"]
         twin_session["session.py<br/>uses numpy"]
         twin_transforms["transforms.py<br/>uses numpy"]
         twin_verdict["verdict.py<br/>uses numpy"]
@@ -49,6 +51,7 @@ flowchart TD
     twin_actions --> twin_repo_import
     twin_actions --> twin_transforms
     twin_compare --> twin_cameras
+    twin_controller --> twin_robot
     twin_demo_check --> twin_actions
     twin_demo_check --> twin_demo_data
     twin_demo_check --> twin_repo_import
@@ -76,7 +79,11 @@ flowchart TD
     twin_scene -.->|lazy| twin_ik
     twin_scene -.->|lazy| twin_lid_descent
     twin_scene --> twin_robot
+    twin_sensitivity -.->|lazy| twin_ik
+    twin_sensitivity --> twin_robot
+    twin_sensitivity --> twin_scene
     twin_session --> twin_actions
+    twin_session --> twin_controller
     twin_session --> twin_scene
     classDef external stroke-dasharray: 5 5
 ```
@@ -91,6 +98,7 @@ flowchart TD
 | `twin.actions` | `twin.repo_import` | `load_eef_pose_adapter` | at import |
 | `twin.actions` | `twin.transforms` | `geodesic_angle`, `invert_T`, `make_T`, `rotvec_to_matrix` | at import |
 | `twin.compare` | `twin.cameras` | `PHYSICAL_CAMERAS` | at import |
+| `twin.controller` | `twin.robot` | `fk` | at import |
 | `twin.demo_check` | `twin.actions` | `ActionsToJoints`, `AdapterConfig`, `EEFTargets`, `actions_to_eef_targets` | at import |
 | `twin.demo_check` | `twin.demo_data` | `ACTION_KEY`, `DemoData`, `STATE_KEY`, `home_target_mask`, `rotvec_branches` | at import |
 | `twin.demo_check` | `twin.repo_import` | `load_policy_window_methods` | at import |
@@ -118,7 +126,11 @@ flowchart TD
 | `twin.scene` | `twin.ik` | `initial_configuration`, `track_path` | lazy, in `scripted_close` |
 | `twin.scene` | `twin.lid_descent` | `lid_descent` | lazy, in `replay_measured_joints` |
 | `twin.scene` | `twin.robot` | `TCP_OFFSET`, `UR5_DH`, `ur5_mjcf_xml` | at import |
+| `twin.sensitivity` | `twin.ik` | `track_path` | lazy, in `build_scenarios` |
+| `twin.sensitivity` | `twin.robot` | `fk` | at import |
+| `twin.sensitivity` | `twin.scene` | `scene` | at import |
 | `twin.session` | `twin.actions` | `ActionsToJoints`, `JointChunk` | at import |
+| `twin.session` | `twin.controller` | `ControllerModel` | at import |
 | `twin.session` | `twin.scene` | `ChunkRollout`, `LaptopScene`, `SceneState` | at import |
 
 <!-- END GENERATED -->

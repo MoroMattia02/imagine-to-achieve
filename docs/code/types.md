@@ -14,10 +14,18 @@ the API pages.
 | `PathIKResult` | `twin.ik` | `q` (64, 6), `converged` (64,), `pos_err`, `rot_err`, `at_limit` (64, 6), `joint_step`, `speed_violation`, `min_singular_value`, `branch_switch`, `iters`; property `feasible` |
 | `JointChunk` | `twin.actions` | `q` (64, 6), `gripper` (64,), `eef`, `action_check`, `ik`, `next_state` (7,); property `feasible` |
 | `SceneState` | `twin.scene` | `laptop_xy` (2,) the hinge middle in B, `laptop_yaw` (hinge → front), `lid_angle` (0 = closed), `q` (6,), `gripper` (last command) |
-| `ChunkRollout` | `twin.scene` | per frame (64 values each): `states`, `lid_angle`, `contact_finger_lid`, `max_penetration`, `base_pose` (64, 3), `finger_table_contact`, `gripper_commanded_open`, `qpos`, `qvel`, `tcp` (64, 3), `gripper_geoms` (64, 5, 3), `contact_s`, `lid_base_contact`, `max_lid_speed`, `max_base_speed`, `finger_lid_force`; per chunk: `wall_time_s`, `first_contact_to_top_edge`, `instability_warnings` |
+| `ChunkRollout` | `twin.scene` | per frame (64 values each): `states`, `lid_angle`, `contact_finger_lid`, `max_penetration`, `base_pose` (64, 3), `finger_table_contact`, `gripper_commanded_open`, `qpos`, `qvel`, `tcp` (64, 3), `gripper_geoms` (64, 5, 3), `contact_s`, `lid_base_contact`, `max_lid_speed`, `max_base_speed`, `finger_lid_force`, `snap_active` (θ_snap torque acted); per chunk: `wall_time_s`, `first_contact_to_top_edge`, `instability_warnings` |
 | `ScriptedClose`, `DemoReplay` | `twin.scene` | the scripted close (targets, TCP path, top edge, reset state, angle) and a demo replay (frames, measured targets, reset state, rollout, descent start, `z_lowest`) |
 | `BakedGripper` | `twin.gripper` | the 2F-85 at rest: visual meshes, pad boxes, body box, inertia, mount face, fingertip, pad gap, driver angle |
-| `ChunkResult` | `twin.session` | `joints`, `rollout`, `renders` (dict per camera) |
+| `ChunkResult` | `twin.session` | `joints` (q_cmd), `rollout`, `renders` (dict per camera), `q_hat` (64, 6) the controller's output (q_cmd without a controller) |
+| `EpisodeJoints` | `twin.controller` | `episode`, `q_cmd` (L, 6), `q_meas` (L, 6): one demo's commanded and measured joints |
+| `ControllerFit` | `twin.controller` | `params` (`ControllerParams`), `sse_by_delay` (11,), `gain_by_delay` (11, 6), `episodes`, `n_frames` |
+| `TrackingErrors` | `twin.controller` | per evaluated frame: `episode`, `frame`, `pos` (m), `joint` (n, 6) rad, `first_in_chunk` |
+| `Scenario` | `twin.sensitivity` | `name`, `kind`, `q` (N, 6), `gripper`, `reset_state`, `geometry`, `stop_frame` (S4), `release_angle` (tests) |
+| `Outputs` | `twin.sensitivity` | per frame of one run: `lid`, `base_xy` (N, 2), `base_yaw` (relative to the settled start), `finger_lid_force`, `tcp_yield`, `snap_active` |
+| `SweepResult` | `twin.sensitivity` | `columns`, `scenarios`, `points` (n_cols, 5), per (column, point, scenario): `lid_dev_deg`, `base_dev` (m), `yaw_dev_deg`, `max_force`, `max_yield`; `default` runs |
+| `LocalResult` | `twin.sensitivity` | `columns`, `scenarios`, `points`, `S` (scenario → per point (T, n_cols) deg per unit ln p); `matrix`, `norms`, `cosines`, `condition` |
+| `Verdict`, `RecoveryRow` | `twin.sensitivity` | one row of the identifiability table (`visibility`, max Δθ and base per scenario, `confounded_with`); one synthetic recovery (`target`, `fitted`, `max_error_deg`, `success`) |
 | `EpisodeFit` | `twin.init_fit` | `episode_id`, `best`, `near_optimal`, `iou_per_view`, `q0` |
 | `Label` | `twin.verdict` | enum: `CONSISTENT`, `WRONG_REACTION`, `IGNORES_ACTION`, `INVENTS_EFFECT`, `NO_VERDICT` (Step 6.4) |
 | `TwinDecision` | `twin.verdict` | `Literal["effect+", "effect-", "none", "undecided"]` (Definition 1) |
@@ -51,9 +59,11 @@ Frozen dataclasses with a module-level default instance.
 | `IKConfig` | `twin.ik` | `DEFAULT_IK` | tolerances, iteration limit, damping schedule, maximum step, joint limits |
 | `SceneConfig` | `twin.scene` | `load_scene_config()` | `configs/twin_laptop_scene.json`: every number with value, unit, source, open item |
 | `LaptopGeometry` | `twin.scene` | `.from_config(cfg)` | T430 dimensions (PSREF), hinge and battery (placeholders), θ₀, θ_hold,min, placement, table |
-| `PhysicsParams` | `twin.scene` | `.from_config(cfg, geometry)` | one ψ: hinge friction (1.5 × the hold requirement), damping, lid and base mass, lid COM, μ finger-lid, μ base-table; controller lag (unused, WP 3.4/6.2) |
+| `PhysicsParams` | `twin.scene` | `.from_config(cfg, geometry)` | one ψ: hinge friction (1.5 × the hold requirement), damping, lid and base mass, lid COM, μ finger-lid, μ base-table, θ_snap (0: the lid never falls shut; O33) |
 | `NumericalSettings` | `twin.scene` | `.from_config(cfg)` | 30 Hz × 16 substeps, integrator, cone, noslip, contact solref/solimp, armatures, servo gains, settle |
 | `GripperModel` | `twin.scene` | `.from_config(cfg)` | `fixed_closed`, closed position and band, tip offset, yaw about the tool axis |
+| `ControllerParams` | `twin.controller` | `load_controller_params()` | one controller model: M0/M1/M2, delay d (frames), gain K per joint; from `configs/twin_controller.json` (chosen: M1, d = 2, K = 0.2217) |
+| `Column`, `Rule`, `PartAPlan` | `twin.sensitivity` | `all_columns(cfg)`, `RULE`, `default_plan(cfg)` | one varied quantity (default, range, distribution); the classification rule (1°, 2 mm, 0.95, 8 of 10); everything Part A runs |
 | `RefereeDefaults` | `twin.conformal` | `DEFAULTS` | s0 = 2, α = 0.1 |
 | `ExpectedLayout` | `twin.demo_data` | `LAPTOP_LAYOUT` | the laptop dataset's layout as found on 30 Nov, with tolerances |
 | `Thresholds` | `twin.demo_check` | `THRESHOLDS` | round-trip and tracking pass thresholds, fixed before the real run (1 Dec) |

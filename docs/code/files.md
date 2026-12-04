@@ -95,25 +95,29 @@ One policy chunk to 64 joint targets, exactly as production converts it.
 
 ### `twin.scene`
 
-`src/twin/scene.py` · implemented (WP 2.3, `fixed_closed` only) · [API](reference/twin.scene.md)
+`src/twin/scene.py` · implemented (WP 2.3, `fixed_closed` only; θ_snap WP 3.4 + 6.2) · [API](reference/twin.scene.md)
 
 The physical scene of T3 (spec: `docs/thesis/wp23_scene_spec.md`): table, ThinkPad T430 (base on
 a free joint, battery capsule raising the rear, lid on a hinge with dry friction), the UR5 from
 `twin.robot` with gravity compensation and a near-ideal servo, and the 2F-85 baked closed
 (`twin.gripper`). Every number comes from `configs/twin_laptop_scene.json` (value, unit, source,
 open item) or a generated asset. MuJoCo; noslip (10 iterations, tolerance 0) removes the
-dry-friction creep.
+dry-friction creep. ψ has a falling-shut angle θ_snap (O33, `docs/thesis/wp34_62_spec.md` §0):
+below it a closing torque frictionloss + m g l_c acts on the lid; θ_snap = 0 (the default) skips
+that code path, so WP 2.3's rollouts are unchanged bit for bit. The controller (delay and gains)
+is not in the scene: it is the stage before it (`twin.controller`).
 
 | Name | What it does |
 |---|---|
 | `load_scene_config(path)` → `SceneConfig` | reads the config, checks every leaf's provenance (`ALLOWED_SOURCES`), `value(key)` in SI units |
 | `LaptopGeometry`, `PhysicsParams`, `NumericalSettings`, `GripperModel` (`.from_config`) | geometry and placement; one ψ; simulator settings; the gripper (`commanded_open`, `opening` raises for `parallel`, O27) |
-| `hold_requirement(geometry, m, c)`, `hold_ok(geometry, params)` | max of m g l_c \|cos(θ − β)\| over [θ_hold,min, θ₀]; the analytic hold test (conservative vs MuJoCo) |
+| `hold_requirement(geometry, m, c, theta_low=None)`, `hold_ok(geometry, params)` | max of m g l_c \|cos(θ − β)\| over [θ_low, θ₀]; the analytic hold test (conservative vs MuJoCo) on [`hold_range_low`, θ₀] |
+| `hold_range_low(geometry, theta_snap)`, `snap_torque(geometry, params)` | θ_snap if positive, else θ_hold,min (WP 2.3); the closing torque below θ_snap, frictionloss + m g l_c |
 | `placement_fraction(geometry)`, `hinge_xy_from_tcp(tcp_xy, yaw, geometry)` | f = cos θ₀ + s/L; the hinge middle from a closed-lid TCP point at f L on the lid's centre line |
 | `laptop_base_pose(...)`, `lid_point(...)` | frame L in B (tilted by β); a lid point in B at a lid angle |
-| `LaptopScene(config, params)`: `mjcf_xml`, `reset`, `step_chunk`, `get_state` | the scene; `step_chunk` is a first-order hold over 16 substeps and returns a `ChunkRollout` |
+| `LaptopScene(config, params)`: `mjcf_xml`, `reset`, `step_chunk`, `get_state` | the scene; `step_chunk` is a first-order hold over 16 substeps and returns a `ChunkRollout` (with `snap_active` per frame) |
 | `LaptopScene.table_collision(q_path)`, `touches_lid(q)` | kinematics and collision distance only: gripper or wrist geoms in the table (A_feas, Step 6.2); gripper in the lid |
-| `ParamPrior(config).sample(rng)` | p(ψ) of spec §4 with the analytic hold test as rejection, `rejection_rate` |
+| `ParamPrior(config, snap=False).sample(rng)` | p(ψ) of spec §4 with the analytic hold test as rejection, `rejection_rate`; `snap=True` also draws θ_snap (last), and **Θ for verdicts and Step 5.1 must use it**; `snap=False` is WP 2.3's prior bit for bit |
 | `scripted_close(config)` → `ScriptedClose` | the operator-like close: one line through the lid's top edge at θ₀ and the closed-lid point, min-jerk, IK |
 | `replay_measured_joints(config, data, e, until, forward_yaw)` → `DemoReplay` | a demo replayed with its measured joints, the laptop placed from its own WP 6.3 descent |
 
@@ -133,6 +137,29 @@ combined inertia, the sites `gripper_mount_face` and `gripper_fingertip`).
 | `bake_closed_gripper(ctrl)` → `BakedGripper` | the bake: geoms, pad gap, driver angle, inertia, mount face and fingertip |
 | `baked_gripper_xml(baked)`, `read_baked_geoms(path)` | the generated asset `src/twin/assets/robotiq_2f85_closed.xml`, and its geoms back |
 | `mesh_assets()` | the Menagerie meshes as bytes for `MjModel.from_xml_string(..., assets=)` |
+
+### `twin.sensitivity`
+
+`src/twin/sensitivity.py` · implemented (WP 3.4 Part A) · [API](reference/twin.sensitivity.md)
+
+Which parameters of ψ the cameras could see (spec `docs/thesis/wp34_62_spec.md` §1). Scenarios
+S1–S3 (the scripted close at θ₀ = 45, 35, 55°, demo-like) and S4 (off-demo: S1 stopped where the
+lid reaches 10°, then a 5 cm lift and a 2 s hold); columns: ψ main and extra, and four geometry
+offsets for comparison. Outputs per frame: the lid angle and the base pose; report only: the
+finger-lid force and the TCP yield. Runs go through a process pool in order, so results are
+bitwise the same for any number of workers (C3).
+
+| Name | What it does |
+|---|---|
+| `Column`, `psi_columns(cfg)`, `geometry_columns(cfg)`, `all_columns(cfg)`; `MAIN_PSI`, `EXTRA_PSI`, `PSI`, `GEOMETRY` | the 12 columns: default, range (prior or ±1 cm / θ₀ ±5° / yaw ±10°), distribution; `points(n)` (log-spaced for log-uniform) |
+| `Scenario`, `build_scenarios(cfg)` | S1–S4 (S4 needs one default run of S1 for its stop frame) |
+| `SceneSimulator(cfg, scenarios, base, numerical)(scenario, values)` → `Outputs` | one run with the given column values; the geometry offsets keep the path and the base fixed; `admissible(values)` is the hold test |
+| `run_many(simulate, tasks, workers)` | the runs, in order, serially or in a spawn process pool |
+| `global_sweep(columns, scenarios, simulate)` → `SweepResult` | each column over its range at 5 points, the others at the default: max \|Δθ\| (deg) and max base displacement per scenario |
+| `local_sensitivity(columns, scenarios, simulate, points)` → `LocalResult` | S_tj = ∂θ(t)/∂ln p_j by central differences (×1.1, /1.1); `norms`, `cosines`, `condition` of the stacked matrix |
+| `Rule`, `RULE`, `classify(sweep, local)` → `Verdict` per column | visible in demos (≥ 1° or ≥ 2 mm in S1–S3), off-demo only (S4), invisible; confounded pairs (\|cos\| ≥ 0.95 at the default and in ≥ 8 of 10 draws) |
+| `snap_prior_draws(cfg, n, seed)`, `sample_columns(...)`, `recovery_targets(...)`, `recover(...)` → `RecoveryRow` | draws of the snap prior; the synthetic recovery: random search plus a pattern-search refine, success within 0.5° |
+| `PartAPlan`, `default_plan(cfg)`, `digest(...)` | everything Part A runs, fixed before the first run; a sha256 of the sweep and local arrays |
 
 ### `twin.cameras`
 
@@ -162,15 +189,41 @@ The per-episode scene fit of Step 2. `EpisodeFit` (episode id, best and near-opt
 `SceneState`s, IoU per view, q0); `SCENE_CACHE_DIR` = `scene_cache/`; `fit_episode` and
 `load_cached_fit` raise `NotImplementedError` (WP 3.2).
 
+### `twin.controller`
+
+`src/twin/controller.py` · implemented (WP 3.4 + 6.2) · [API](reference/twin.controller.md)
+
+The controller model between the commanded joints and the arm (proposal Step 3, M3; spec
+`docs/thesis/wp34_62_spec.md` §2): a delay of d frames, then a first-order lag with gain K per
+joint, q̂(t) = q̂(t−1) + K ⊙ (q_cmd(t−d) − q̂(t−1)), q̂(t) = q0 for t ≤ d. M0 is the delay only
+(K = 1, an exact shift), M1 one shared K, M2 K per joint. Fitted on the fitting half by least
+squares on the joints (a grid over d; a grid then golden-section search over K), evaluated on the
+calibration half by WP 6.1's TCP error, frames [11, L − 3]. Chosen (4 Dec): **M1, d = 2 frames,
+K = 0.2217** (`configs/twin_controller.json`).
+
+| Name | What it does |
+|---|---|
+| `ControllerModel(delay, gain)`: `reset(q0)`, `step(q_cmd)`; `.from_params(params)` | the model, stepped chunk by chunk; the last d commands and q̂ are carried across calls (C5) |
+| `ControllerParams(model, delay, gain)` | one fitted model, validated (M0: K = 1; M1: one K; d in 0..10; K in (0, 1]) |
+| `simulate(q_cmd, q0, delay, gains)` | the model for a batch of episodes and gain vectors, bit for bit what `ControllerModel` gives |
+| `EpisodeJoints`, `episode_joints(data, episodes)`, `eval_mask(length, start)` | commanded and measured joints per episode (joint backup); the fitted and evaluated frames |
+| `fit_controller(episodes, model)` → `ControllerFit`, `fit_on_split(data, split, models)` | the least-squares fit; on the fitting half only |
+| `select_model(medians)` | the simplest model within 0.05 mm of the lowest calibration-half median |
+| `predict(episode, params)`, `tcp_errors(episodes, params, start)`, `errors_from(...)` → `TrackingErrors` | q̂ from the measured frame 0 and the recorded commands; FK(q̂) vs FK(q_meas) per frame, with the frame type and per-joint errors |
+| `load_controller_params(path, model)`, `load_controller_config(path)`, `CONFIG_PATH` | the fitted models of `configs/twin_controller.json` (the chosen one by default) |
+
 ### `twin.session`
 
-`src/twin/session.py` · kinematics implemented, physics skeleton · [API](reference/twin.session.md)
+`src/twin/session.py` · kinematics and the controller stage implemented; physics wired, not yet run with Θ · [API](reference/twin.session.md)
 
-The twin of one environment through an episode. `TwinSession(actions_to_joints, scene=None)` with
+The twin of one environment through an episode.
+`TwinSession(actions_to_joints, scene=None, controller=None)` with
 `reset(eef_state, q0, scene_state=None)`, `step_chunk(actions)` → `ChunkResult` (joints, rollout,
-renders) and `reachability_summary()`. It carries two pieces of state between chunks: the
-open-loop EEF state (`next_state`, as Ctrl-World does) and the last joint vector (the IK seed for
-the next chunk).
+renders, `q_hat`) and `reachability_summary()`. The chain per chunk: actions → `ActionsToJoints`
+(q_cmd) → `ControllerModel` (q̂) → `LaptopScene.step_chunk(q̂, gripper)`; without a controller
+q̂ = q_cmd, bit for bit the same as M0 with d = 0 (C6). It carries state between chunks: the
+open-loop EEF state (`next_state`, as Ctrl-World does), the last commanded joint vector (the IK
+seed for the next chunk) and the controller's state.
 
 ## Referee maths (Phase 1)
 
@@ -370,6 +423,8 @@ camera.
 | `scripts/check_laptop_demos.py` | WP 6.1 on the real data: `check_layout` with ffmpeg, `run_demo_check`, `outputs/wp61/` (report, CSV, four plots); `--write-split` stored the split once |
 | `scripts/laptop_geometry_from_demos.py` | WP 6.3 on the real data: `run_lid_geometry` with the side camera streamed once, `outputs/wp63/` (`geometry.json`, CSV, plots); `--no-video`; `--restat` recomputes `geometry.json`'s statistics from the CSV (no detection, refuses if a linear statistic differs) |
 | `scripts/make_twin_gripper_mjcf.py` | WP 2.3: bakes Menagerie's 2F-85 closed into `src/twin/assets/robotiq_2f85_closed.xml` (generated, never hand-edited) and prints the pad gap, mount face and fingertip |
-| `scripts/twin_scripted_close.py` | WP 2.3: the scripted close (A1 numbers, contact slide, servo under load), R2 (prior rejection rate), R3 (wall time per 32-frame chunk with and without noslip), PNG frames → `outputs/wp23/scripted_close/` |
+| `scripts/twin_scripted_close.py` | WP 2.3: the scripted close (A1 numbers, contact slide, servo under load), R2 (prior rejection rate), R3 (wall time per chunk with and without noslip; `--chunk 64` by default, a policy chunk; WP 2.3 timed 32), PNG frames → `outputs/wp23/scripted_close/` |
 | `scripts/twin_replay_demos.py` | WP 2.3, R1 (report only): episodes 4, 14, 24 with their measured joints, then a second run with the forward axis at 192°; PNG frames → `outputs/wp23/replay/` |
+| `scripts/twin_sensitivity.py` | WP 3.4 Part A: the global sweep, the local measure, the identifiability table (R1), the synthetic recovery (R2), wall times (R6) and the C3 digest → `outputs/wp34_62/sensitivity/` (`report.json`, `table.md`, two plots); `--workers`, `--no-recovery` |
+| `scripts/fit_twin_controller.py` | WP 6.2: fits M0–M2 on the fitting half, evaluates on the calibration half, chooses the model, checks C7; `--write-config` writes `configs/twin_controller.json`; R3, R4 (end to end), R5 (residual in the descent and at contact) → `outputs/wp34_62/controller/` |
 | `scripts/make_book_figures.py` | four figures of the book's FPO chapter, as PDF, into the folder given (CI: `docs/book/figures`) |

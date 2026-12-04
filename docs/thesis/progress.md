@@ -1,8 +1,114 @@
 # Twin progress log
 
-Last updated: 2 Dec 2026 (WP 6.3 fix: circular yaw statistics; WP 2.3 done). Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
+Last updated: 4 Dec 2026 (WP 3.4 + 6.2 done: θ_snap, the identifiability of ψ, the controller model). Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
 
 ## Done
+
+**WP 3.4 + WP 6.2 (`docs/thesis/wp34_62_spec.md`, 2 Dec; C5 corrected to 64-frame chunks on 4 Dec, `94e70fe`; replaces WP 3.4 in roadmap §4 and item 5 of §7a, now one-line pointers): identifiability of ψ and the controller model. Done (4 Dec): C1-C7 pass; R1-R6 reported. Chosen controller: M1, d = 2 frames, K = 0.2217. Two of the four main ψ parameters are invisible in demos (O37).** Items 1-2 of the spec's prompt (your decisions, Step 0) were committed by you in `806a86a`; items 3-5 are staged as one commit, not pushed.
+
+**Your decisions carried in (2 Dec, spec §0; also in `open_items_and_deviations.md`):**
+- **O36, servo yield:** kp and kv unchanged; Part B measures the real arm's deviation during contact (R5), you decide afterwards.
+- **O35, gripper bake:** keep 229/255; revisit only if WP 3.3's silhouettes show the 6.4 mm gap. The tape in E4 is a lab question.
+- **O33, falling shut near closed: a new parameter θ_snap in ψ.** Below θ_snap a closing torque frictionloss + m g l_c (placeholder) acts on the lid; θ_snap = 0 means none. Prior U[0°, 20°] (placeholder); default 0, so WP 2.3's defaults stay. A draw's hold condition applies on [θ_snap, θ₀]. Not a drawn θ_hold,min (that only raises the friction). Lab question: does the T430's lid snap shut?
+
+**Step 0 (before any test of this WP): fitting-half episodes 5, 17, 33, commanded vs measured joints and FK TCP** (joint backup; command home rows hidden). Plots in `outputs/wp34_62/step0/` (gitignored): `ep{005,017,033}_whole.png` (the whole episode, 64-frame chunk starts, the WP 6.3 descent), `ep{…}_zoom.png` (two chunk boundaries and the descent, per joint: the command, the command shifted by 6 frames, the measured joints and the twin's converted command of WP 6.1), `speed_check.png` (wrist-1 speed around its maximum; histograms of measured joint speeds over the fitting half). Numbers from a scratch script (velocity cross-correlation, speeds), not a fit.
+
+1. **How the measured joint approaches the delayed command: smoothly, like a delay plus a first-order lag.** No overshoot or ringing in any joint of the three episodes; after a command step the measured joint closes the gap fast at first, then slower (e.g. w2 in episode 33, frames 112-125). No rate limit: the measured speed is a smoothed copy of a jagged command speed (command 0-60 deg/s with one-frame spikes of 78 and 129 deg/s; measured up to 37 deg/s there), and over the fitting half the measured speeds have a smooth tail with no pile-up (wrist 1 up to 53.4 deg/s, elbow 46.0). No steps: every frame moves. The *command* itself is a staircase (updated every few frames, irregularly) with occasional one-frame spikes of 0.05-0.1° (pan, w2, w3) that the arm filters out.
+2. **The delay looks constant, about 4 frames.** Peak of the velocity cross-correlation, per joint (pan, lift, elbow, w1, w2, w3): episode 5: 2.3, 5.0, 4.3, 4.4, 4.1, 2.6; episode 17: 3.4, 3.9, 4.6, 4.6, 4.6, 3.4; episode 33: 4.5, 4.0, 3.9, 4.1, 4.6, 5.2 frames. The joints that move a lot (lift, elbow, w1, w2) give 3.9-5.0; pan and w3 move little (correlation 0.45-0.65) and scatter more. In 64-frame windows (the joint with the most motion): 3.4-6.4 frames, mostly 4.0-5.0. WP 6.1's best plain shift (6 frames) fits about 4 frames of delay plus the smoothing's own lag on ramps ((1 − K)/K frames for the model of §2.1).
+3. **Chunk boundaries: nothing in the recorded commands** (the demos are teleoperated; the 64-frame chunks are the twin's). **The twin's converted command steps** on each chunk's first frame (WP 6.1's anchor effect): 0.55-3.3° (largest joint) against the measured anchor, where the recorded command moves 0.35-0.53° per frame (median; p95 0.97-1.31°, max 1.9-4.3°). That step is what the controller meets in deployment (R4).
+4. **Nothing visibly changes during the descent or at contact**: the measured joints keep following the delayed command (by eye; R5 measures the residual).
+
+**Verdict: the traces stay within the models of §2.1** (delay + first-order lag; no overshoot, no rate limit, no varying delay beyond the estimator's scatter), so I continued without stopping.
+
+**Your answers of 4 Dec (asked before any test, because the spec contradicted C2):**
+1. **The spec contradicted itself:** Part C removes `PhysicsParams.controller_lag_frames`, while §0 and C2 keep every WP 2.3 test unchanged, and `test_controller_lag_is_not_used_by_the_scene` sets that field. Decided: remove the field and that one test. **It is the only WP 2.3 test removed**: it only checked that the removed field was unused; C6 now covers the delay in the session. Every other WP 2.3 test is unchanged and passes (27).
+2. **θ_snap enters the prior as an opt-in**: `ParamPrior(cfg)` stays WP 2.3's prior bit for bit; `ParamPrior(cfg, snap=True)` also draws θ_snap (its last draw) with the friction factor and the hold test on [θ_snap, θ₀] when θ_snap > 0. Part A and Step 5.1 use it; **Θ for verdicts (T7, WP 5.1) must use snap=True** (in `ParamPrior`'s docstring and O33). Your addition: a test that Part A's S4 actually runs with snap draws (θ_snap > 10°). Drawing it always would have failed A6 (a draw with θ_snap > 15° snaps shut from 15°) and changed the prior-range test.
+3. Geometry ranges: θ₀ ±5°, laptop yaw ±10° (hinge setback and height ±1 cm).
+4. Stage only; you commit.
+
+**Fixed before the first fit (4 Dec, my choices, in `open_items_and_deviations.md` §2 as Review):** the controller is fitted and evaluated on frames [11, L − 3] of each episode, the same frames for every model. A look at the start of the 40 demos (not a fit): frame 0's measured TCP sits 3.9 mm (median) off frame 1, the first command (frame 1) lands 25 mm ahead of the arm, and the arm starts moving at frame 2-3, so the first frames answer commands the model cannot see. At θ_snap = 0 the hold range stays WP 2.3's [θ_hold,min, θ₀] (literally [0, θ₀] would change the default prior's friction by 2.6 %).
+
+**Tests written first, shown failing:** `tests/test_twin_scene_snap.py` 10 failed (no `theta_snap`, `snap_torque`, `hold_range_low`, `snap=`); `tests/test_twin_controller.py`, `tests/test_twin_session.py`, `tests/test_twin_sensitivity.py` failed at collection (`ImportError: cannot import name 'controller'` / `'sensitivity' from 'twin'`). The C1 digests (sha256 of qpos/qvel of WP 2.3's default scripted close and of the first seed-4 prior draw's close, and of the 50 seed-3 prior draws) were recorded from WP 2.3's code before any change. No test criterion was changed after a run. One reading of my own was settled while writing (not after a run): the C1 "released at 10°" counts the reset's 0.5 s settle as part of the 2 s.
+
+**Acceptance (spec §4, fixed before the first run):**
+
+| # | Criterion | Result |
+|---|---|---|
+| C1 | default ψ = WP 2.3 bitwise; θ_snap = 15°: released at 10° ≤ 1° within 2 s; released at 20° holds (1e-6 m) | the three sha256 digests equal; the torque never acts at θ_snap = 0 although the lid reaches −0.0014°; −0.63° at 2 s (snap active in every frame); 0 m in 5 s: **passes** |
+| C2 | all WP 2.3 tests pass unchanged | 27 passed (the one removed test above); A1-A10 print the same numbers as on 2 Dec: **passes** |
+| C3 | two runs give bitwise-equal matrices and sweeps | test: serial = pool of 2 on a reduced plan; full Part A: digest `9005ee1c…` with 26, 7 and 1 workers: **passes** |
+| C4 | synthetic recovery: d exact; K ± 0.05, shared and per joint | real commands of the fitting half, 24 cases (d 0, 3, 6, 10 × K 0.3, 0.6, 1.0 shared; × 3 per-joint vectors), noise 1e-4 rad: d exact in all, largest K error 1.3e-3; on a synthetic staircase 6.9e-4: **passes** |
+| C5 | 192 frames in three 64-frame chunks = at once, bitwise | equal for 5 (d, K) settings, and equal to the batch `simulate`: **passes** |
+| C6 | no controller or M0 d = 0 = the current session bitwise; d = 6 lags the arm by exactly 6 frames in free space | qpos, qvel equal; the scene's arm vs the commands, max joint error per shift 0..10: 0.0169 … 0.00267, **0.000179** (6), 0.00303 … rad: **passes** |
+| C7 | chosen model: calibration median ≤ 1.61 mm and p95 ≤ 5 mm | **M1: median 0.542 mm, p95 2.41 mm** (max 8.84): **passes** |
+
+Also tested: M0 with d = 6 on WP 6.1's frames reproduces WP 6.1's lag errors pair for pair (≤ 1e-12 m; median 1.6108 mm); the split test (calibration joints set to NaN: the fit is unchanged); the stored config equals a fresh fit; the lid-mass column of a lid in free fall matches the analytic d θ / d ln m (−1.032° vs −1.026° at frame 1, −4.040° vs −3.985° at frame 2).
+
+**R1, the identifiability table** (`scripts/twin_sensitivity.py`; `outputs/wp34_62/sensitivity/table.md`, `report.json`, two plots). Largest |Δθ(t)| over the 5-point sweep, degrees; base displacement < 2 mm unless given. S4 stops at S1's frame 70 (146 frames); the default lid ends at −0.001, 0.24, −0.16 and 9.48° in S1-S4.
+
+| Column (range) | S1 | S2 | S3 | S4 | Verdict |
+|---|---|---|---|---|---|
+| hinge frictionloss (0.53-2.65 N m) | 0.76 | 0.67 | **2.28** | 9.56 | visible in demos (S3 only) |
+| hinge damping (0.01-1 N m s/rad) | 0.16 | 0.11 | 0.49 | 0.16 | **invisible** |
+| μ finger-lid (0.2-1.0) | **1.07** | 0.09 | **3.61**, base 20.3 mm | 1.07 | visible in demos |
+| μ base-table (0.3-0.9) | 0.08 | 0.04 | 0.26, base 1.2 mm | 0.08 | **invisible** |
+| lid mass (0.35-0.65 kg) | 0.13 | 0.30 | 0.19 | 0.21 | invisible |
+| lid COM fraction (0.4-0.6) | 0.08 | 0.11 | 0.19 | 0.08 | invisible |
+| base mass (1.5-3 kg) | 0.05 | 0.03 | 0.15 | 0.05 | invisible |
+| θ_snap (0-20°) | **19.8** | **19.1** | **18.6** | 19.8 | visible in demos |
+| θ₀ (±5°, geometry) | 5.06 | 5.06 | 6.57, base 74.7 mm | 5.06 | visible |
+| hinge setback (±1 cm) | 1.67 | 1.09 | 2.10 | 1.67 | visible |
+| hinge height (±1 cm) | 3.52 | 3.06 | 4.05 | 3.52 | visible |
+| laptop yaw (±10°) | 0.12 | 0.11 | 0.11 | 0.12 | invisible |
+
+- **No confounded pair** (no |cosine| ≥ 0.95 at the default and in 8 of 10 draws). Local column norms (stacked S1-S3, deg per unit ln p, default / median of the draws): hinge friction 4.96 / 17.3, damping 0.62 / 3.08, μ finger-lid 7.56 / 13.7, μ base-table 0.72 / 1.02, lid mass 4.73 / 17.0, lid COM 3.13 / 19.0, base mass 0.62 / 3.02, θ_snap 0 / 91.2. Condition number: default ∞ (θ_snap's column is exactly 0 at θ_snap = 0), **16.8 without it**; draws median 360 (92-8.0e4).
+- Local and global disagree as expected: lid mass and COM have local norms like the hinge friction's, but over their prior ranges they move θ by ≤ 0.3°.
+- New O37: hinge damping and μ base-table, two of the proposal's four main parameters, are invisible in demos; the twin relies on the prior and abstention there. The draws' θ_snap: 9.9, 5.6, 14.1, 18.6, 5.4, 5.5, 12.8, 1.1, 8.2, 7.3° (seed 20261204).
+
+**R2, synthetic recovery** of the three visible ψ (hinge friction, μ finger-lid, θ_snap) from θ(t) of S1-S3, 5 targets, 500 random draws plus a pattern-search refine (report only): **2 of 5 within 0.5°** (0.446°, 0.450°); the others stopped at 1.87°, 0.85°, 0.77° with the hinge friction 3.0, 2.9 and 1.4 times the target; θ_snap within 2.5 % and μ finger-lid within 12 % in all five. The refine stopped at its smallest step (about 10 iterations, cap 40): local minima along the weakly visible hinge friction, not identifiability (the true ψ reproduces each target exactly). Not tuned after the run; new O38 for Step 5.1's method.
+
+**R3, the real fit** (`scripts/fit_twin_controller.py --write-config`; `configs/twin_controller.json`; `outputs/wp34_62/controller/report.json`). Fitting half (20 episodes, 5,766 frames), calibration half (20, 5,653 frames), frames [11, L − 3]:
+
+| Model | d | K | Calibration median / p95 / max (mm) | Frame 1 of a chunk / others (median) | Fitting half median / p95 |
+|---|---|---|---|---|---|
+| M0 | 5 | 1 | 1.757 / 4.53 / 18.8 | 1.645 / 1.760 | 1.816 / 4.46 |
+| **M1** | **2** | **0.2217** | **0.542 / 2.41 / 8.84** | 0.573 / 0.542 | 0.567 / 2.51 |
+| M2 | 2 | 0.299, 0.2216, 0.2217, 0.2211, 0.2289, 0.3195 | 0.552 / 2.37 / 8.85 | 0.587 / 0.551 | 0.577 / 2.50 |
+
+- **Chosen: M1** (the lowest median; M2 is 0.010 mm worse on the calibration half, and also on the fitting half by TCP median, since the fit minimises the joint error). Not M2, so no deviation item for the form.
+- Per joint (M1, calibration, |q̂ − q_meas| median / p95 / max in degrees): pan 0.003 / 0.086 / 0.56, lift 0.036 / 0.20 / 0.94, elbow 0.052 / 0.25 / 0.96, wrist 1 0.069 / 0.37 / 1.50, wrist 2 0.008 / 0.10 / 0.44, wrist 3 0.005 / 0.094 / 0.88.
+- M0's best delay by the joint error is 5 frames (WP 6.1's 6 came from the median TCP error); on its own frames M0 with d = 6 gives WP 6.1's 1.61 mm exactly. M1's ramp lag, d + (1 − K)/K = 5.5 frames, is why a plain shift of 5-6 frames was the best shift.
+- Step 0's start-up step (first command 25 mm ahead; the arm moves from frame 2-3, closing about a quarter of the gap per frame) already pointed at d ≈ 1-2, K ≈ 0.26.
+
+**R4, end to end** (calibration half; recorded actions → the policy's 10-D windows → `ActionsToJoints`, rollout-aligned 64-frame chunks with the measured anchor → the controller with its state carried → vs the measured joints; 4,984 frames): **M1: median 0.566 mm, p95 1.96, max 5.48** (frame 1 of a chunk 0.567, others 0.566); without the controller stage 11.8 / 24.3 / 40.2 mm; M0 with d = 6: 1.48 / 4.91 / 15.0 mm. This is M3 as the twin meets it in deployment.
+
+**R5 (V29, O36; indicative only: the residual mixes contact with model error).** M1's TCP residual per frame, all 40 episodes, the WP 6.3 descent segment found in 36:
+- **The residual does not grow in the descent:** median of the per-episode medians 0.47 mm in the descent vs 0.70 mm in the free frames; only episodes 0 (0.54 vs 0.52) and 4 (0.53 vs 0.44) are higher in the descent. Per-episode maximum: descent median 1.70 mm (max 4.07), free median 4.92 mm. The frame of the largest descent residual is unrelated to the side-camera onset (median 30 frames before it, range −84 to +78). V29 answered: no.
+- **Episodes 4, 14, 24, contact by eye → closed lid** (WP 2.3 Step 0b): real residual median 0.46 / 0.51 / 0.51 mm, max 3.41 / 1.13 / 1.49 mm (before contact 0.49 / 0.58 / 0.43 mm). The twin's yield in its replays (recomputed): median 0.15 / 0.12 / 0.14 mm, max 0.63 / 2.26 / 2.94 mm at 23.7 / 31.9 / 60.6 N. Plot: `outputs/wp34_62/controller/r5_residual_eps_4_14_24.png`. **O36 is your decision (kp, kv).**
+
+**R6, Part A wall time** (lab PC, i7-14700): with 26 worker processes 44.7 s in all (scenarios 0.4 s, global sweep 244 runs 3.4 s, local 748 runs 7.8 s, recovery 33.1 s); with one process the sweep and local take 28.9 s and 79.0 s. One scene run (compile 52 ms, settle, 116-146 frames) is about 0.15 s. The fit script takes 6.4 s (R4 included).
+
+**Deliberate-break checks** (each applied to the source, the targeted tests run with `python -B` and `PYTHONDONTWRITEBYTECODE=1` after removing `src/twin/__pycache__`, then restored; sha256 checked; scratch script, not in the repo):
+
+| Break | Caught by |
+|---|---|
+| delay off by one in `ControllerModel.step` | C5, C6 (6 failed) |
+| delay off by one in the fit (`_sse`) | C4 synthetic and real (the data come from the test's own reference) |
+| K applied to the command instead of the gap | C4 synthetic and real |
+| controller state reset at every chunk | C5 (4 of 5 settings; d = 0 with K = 1 has no state) |
+| M0 through the lag formula instead of an exact shift | M0 exact-shift test, C6 (bitwise) |
+| calibration half used for fitting | the split test |
+| snap torque sign flipped | C1 (released at 10°) |
+| snap active at θ_snap = 0 | C1 (never applied at 0; WP 2.3 digests) |
+| hold range ignores θ_snap | the hold-range test |
+| sensitivity on the wrong output (TCP height instead of the lid) | the analytic lid-mass column |
+| global sweep replaced by the local measure in the classification | the threshold test |
+| snap prior silently off in Part A's draws (your addition) | the S4 snap-draw test, the draws test |
+| **control:** the lag written as q − K (q − u), bitwise the same | **not caught** (18 passed) |
+
+**Checks (4 Dec, final):** twin subset **361 passed** (323 − 1 removed + 39 new: snap 10, controller 16, session 2, sensitivity 11); docs 24 passed; `make_code_deps.py` rerun (`--check` up to date); `mkdocs build --strict` no warning; book 85 pages, no error or undefined reference, the same 10 box warnings; `ruff check` and `ruff format --check` clean on the new and changed files.
+
+Docs: `docs/code/` (`files.md`: `twin.scene` updated, `twin.controller` and `twin.sensitivity` new, `twin.session`, three scripts; `types.md`, `flows.md` (the chunk flow with the controller; a new Part A / fit section), `layout.md`, `testing.md`, `deps.md`, API pages `twin.controller`, `twin.sensitivity`), `mkdocs.yml`; `open_items_and_deviations.md` (O33, O36, V29, V31 updated; new O37, O38; the WP 3.4 + 6.2 table in §2); book chapter 04 (θ_snap, the controller stage, the identifiability table, the session, the status table) and chapter 06 (seven decisions of 2 and 4 Dec); `configs/twin_laptop_scene.json` (`physics.theta_snap`, `prior.theta_snap`), `configs/twin_controller.json` (new, written by the fit script).
 
 **WP 2.3: the laptop scene (milestone T3), `docs/thesis/wp23_scene_spec.md` (replaces the roadmap's WP 2.3). Done (2 Dec): A1-A10 pass, A7 on the frame set you decided; R1-R3 reported. H1 had the laptop turned the wrong way; Step 0b caught it before any test.** Staged as one commit (after the WP 6.3 fix, `90bc362`); not pushed.
 
@@ -119,7 +225,7 @@ WP 6.1 is closed with one failed threshold, accepted on 1 Dec (V14). Phase 1 (WP
 
 **R2:** prior rejection rate 0 of 1000 draws: the hinge friction is drawn as a factor ≥ 1 of each draw's own requirement, so the analytic test never rejects (it does when the factor range goes below 1; tested).
 
-**R3 (lab PC CPU, Intel i7-14700, one thread; 32-frame chunks of the scripted close, 3 runs, 9 chunks):** with noslip (10, tolerance 0) **27.4 ms** per chunk (21.3-33.1); without noslip 24.4 ms (19.9-27.5): noslip costs about 12 %. Θ needs K · M runs per chunk.
+**R3 (lab PC CPU, Intel i7-14700, one thread; 32-frame chunks of the scripted close, 3 runs, 9 chunks):** with noslip (10, tolerance 0) **27.4 ms** per chunk (21.3-33.1); without noslip 24.4 ms (19.9-27.5): noslip costs about 12 %. Θ needs K · M runs per chunk. **Note (4 Dec, WP 3.4 + 6.2): 32 frames is half a policy chunk** (32 actions at 15 Hz = 64 frames at 30 Hz). Timed to confirm (`scripts/twin_scripted_close.py --chunk 64 --repeats 9`, frames 0-63 of the scripted close, 9 runs): **48.7 ms per 64-frame chunk** with noslip (48.2-49.0), 45.1 ms without; the same day 32-frame chunks gave 27.0 ms (21.0-32.5), as on 2 Dec. Frames 0-63 hold 28 contact frames; a 64-frame chunk in contact throughout would be about 2 × 33 ms ≈ 66 ms (estimated from the 32-frame maximum, not timed). The script's default is now 64.
 
 **Deliberate-break checks** (each applied to `src/twin/scene.py`, the targeted tests run with `python -B` and `PYTHONDONTWRITEBYTECODE=1` after removing `src/twin/__pycache__`, then restored; sha256 checked):
 
@@ -628,24 +734,17 @@ Acceptance (1 mm / 0.1 deg): met by a wide margin; the solver tolerance is 1e-6.
 
 ## In progress
 
-**WP 3.4 + WP 6.2 (`docs/thesis/wp34_62_spec.md`, 2 Dec; replaces WP 3.4 in roadmap §4 and item 5 of §7a, now one-line pointers): identifiability of ψ and the controller model.** WP 2.3 is committed (`2f78a23`).
-
-**Your decisions carried in (2 Dec, spec §0; also in `open_items_and_deviations.md`):**
-- **O36, servo yield:** kp and kv unchanged; Part B measures the real arm's deviation during contact (R5), you decide afterwards.
-- **O35, gripper bake:** keep 229/255; revisit only if WP 3.3's silhouettes show the 6.4 mm gap. The tape in E4 is a lab question.
-- **O33, falling shut near closed: a new parameter θ_snap in ψ.** Below θ_snap a closing torque frictionloss + m g l_c (placeholder) acts on the lid; θ_snap = 0 means none. Prior U[0°, 20°] (placeholder); default 0, so WP 2.3's defaults stay. A draw's hold condition applies on [θ_snap, θ₀]. Not a drawn θ_hold,min (that only raises the friction). Lab question: does the T430's lid snap shut?
-
-**Step 0 (before any test of this WP): fitting-half episodes 5, 17, 33, commanded vs measured joints and FK TCP** (joint backup; command home rows hidden). Plots in `outputs/wp34_62/step0/` (gitignored): `ep{005,017,033}_whole.png` (the whole episode, 64-frame chunk starts, the WP 6.3 descent), `ep{…}_zoom.png` (two chunk boundaries and the descent, per joint: the command, the command shifted by 6 frames, the measured joints and the twin's converted command of WP 6.1), `speed_check.png` (wrist-1 speed around its maximum; histograms of measured joint speeds over the fitting half). Numbers from a scratch script (velocity cross-correlation, speeds), not a fit.
-
-1. **How the measured joint approaches the delayed command: smoothly, like a delay plus a first-order lag.** No overshoot or ringing in any joint of the three episodes; after a command step the measured joint closes the gap fast at first, then slower (e.g. w2 in episode 33, frames 112-125). No rate limit: the measured speed is a smoothed copy of a jagged command speed (command 0-60 deg/s with one-frame spikes of 78 and 129 deg/s; measured up to 37 deg/s there), and over the fitting half the measured speeds have a smooth tail with no pile-up (wrist 1 up to 53.4 deg/s, elbow 46.0). No steps: every frame moves. The *command* itself is a staircase (updated every few frames, irregularly) with occasional one-frame spikes of 0.05-0.1° (pan, w2, w3) that the arm filters out.
-2. **The delay looks constant, about 4 frames.** Peak of the velocity cross-correlation, per joint (pan, lift, elbow, w1, w2, w3): episode 5: 2.3, 5.0, 4.3, 4.4, 4.1, 2.6; episode 17: 3.4, 3.9, 4.6, 4.6, 4.6, 3.4; episode 33: 4.5, 4.0, 3.9, 4.1, 4.6, 5.2 frames. The joints that move a lot (lift, elbow, w1, w2) give 3.9-5.0; pan and w3 move little (correlation 0.45-0.65) and scatter more. In 64-frame windows (the joint with the most motion): 3.4-6.4 frames, mostly 4.0-5.0. WP 6.1's best plain shift (6 frames) fits about 4 frames of delay plus the smoothing's own lag on ramps ((1 − K)/K frames for the model of §2.1).
-3. **Chunk boundaries: nothing in the recorded commands** (the demos are teleoperated; the 64-frame chunks are the twin's). **The twin's converted command steps** on each chunk's first frame (WP 6.1's anchor effect): 0.55-3.3° (largest joint) against the measured anchor, where the recorded command moves 0.35-0.53° per frame (median; p95 0.97-1.31°, max 1.9-4.3°). That step is what the controller meets in deployment (R4).
-4. **Nothing visibly changes during the descent or at contact**: the measured joints keep following the delayed command (by eye; R5 measures the residual).
-
-**Verdict: the traces stay within the models of §2.1** (delay + first-order lag; no overshoot, no rate limit, no varying delay beyond the estimator's scatter), so I continued without stopping.
+Nothing half-done. WP 3.4 + 6.2 is staged as one commit (message in the chat); not committed, not pushed.
 
 ## Open problems
 
+- **WP 3.4 + 6.2 (4 Dec, done), open problems:**
+  - **Your decisions:** O36 (kp, kv; the R5 numbers are in); O38 (how Step 5.1 fits p(ψ): the random search plus refine reached 0.5° in 2 of 5 synthetic targets).
+  - **Two main ψ parameters are invisible in demos** (hinge damping, μ base-table; O37); the hinge friction is visible only from the 55° start. Step 5.1 will leave them near the prior; verdicts that hinge on them must hold over it.
+  - **The 1° / 2 mm visibility thresholds are provisional** until WP 3.3 gives the side camera's precision; the table should be re-read then.
+  - **θ_snap is visible in demos**, but only through the lid angle per frame (WP 3.3); the lab question (does the T430 snap shut?) stays open (O33).
+  - **The session has run with a scene and a controller only in C6** (two free-space chunks); running it with the samples of Θ is T7.
+  - **Not checked:** the controller's fit on the other three tasks (duck, Push-T, cups: EEF states only, no joint backup); whether the lab's controller differs between datasets (check).
 - **WP 2.3 (2 Dec, done), open problems:**
   - **The spec file in the repo is still the 15:44 version** (no "Step 0 outcome", the old §1 placement and lid-angle rows): your updated copy did not reach `docs/thesis/wp23_scene_spec.md`. The decisions are recorded here, in the config and in `open_items_and_deviations.md`; copy the updated spec before the commit.
   - **Your decisions pending:** the servo yields under load (O36; kp, kv unchanged); bake at 229 or 255 (O35); θ_hold,min (O33); the tape during E4 (O35, lab).
@@ -728,6 +827,11 @@ Acceptance (1 mm / 0.1 deg): met by a wide margin; the solver tolerance is 1e-6.
 - **The trust subset needs `PYTHONPATH=third_party/rlinf_runtime`:** `test_algorithms_contracts_rewards.py` imports `rlinf.rewards` (O14).
 
 ## Exact next step
+
+**After WP 3.4 + 6.2 (4 Dec):**
+1. You: review the staged changes and commit them (message in the chat); push.
+2. Your decisions: O36 (kp, kv) with R5; O38 (Step 5.1's fitting method); O37 needs no decision now, but it shapes Step 5.1 and the abstention rule.
+3. Next WP (CPU): **WP 3.1** (cameras, masks), then **WP 3.2** (the initialiser: the per-episode lid angle, O31) and **WP 3.3** (side-camera calibration: the lid angle per frame, the hinge, the real precision behind the 1° threshold, and θ_snap from the data). The scene, the controller and the identifiability table are in place for Step 5.1 once the lid angle exists.
 
 **After WP 2.3 (2 Dec):**
 1. You: copy the updated `wp23_scene_spec.md` into `docs/thesis/` (the repo still has the 15:44 version) and `git add` it; commit the staged WP 2.3 (message in the chat); push.

@@ -15,10 +15,12 @@ imagine-to-achieve/
 │   │   ├── actions.py           ●    action checks, actions -> EEF targets -> joints
 │   │   ├── render.py            ●    off-screen rendering (masks: skeleton)
 │   │   ├── cameras.py           ◐    intrinsics, camera records, projection
-│   │   ├── scene.py             ●    laptop scene, physics, prior, scripted close (T3, WP 2.3)
+│   │   ├── scene.py             ●    laptop scene, physics, prior, scripted close (T3, WP 2.3); θ_snap
+│   │   ├── controller.py        ●    controller model: delay + first-order lag, its fit (WP 3.4 + 6.2)
+│   │   ├── sensitivity.py       ●    sensitivity of the twin to ψ, identifiability table (WP 3.4)
 │   │   ├── gripper.py           ●    Robotiq 2F-85 baked closed from Menagerie (WP 2.3)
 │   │   ├── init_fit.py          ◐    per-episode fit and cache (T5)
-│   │   ├── session.py           ◐    per-environment twin session (kinematics only works)
+│   │   ├── session.py           ◐    per-environment twin session (kinematics, controller, scene)
 │   │   ├── compare.py           ●    change features, D-tilde, S and kappa (WP 1.3)
 │   │   ├── verdict.py           ●    chunk-0 verdicts and the probe weight (WP 1.4)
 │   │   ├── conformal.py         ●    conformal threshold, divergence chunk, g, calibration (WP 1.5)
@@ -42,10 +44,12 @@ imagine-to-achieve/
 │   ├── laptop_geometry_from_demos.py WP 6.3 on the real data -> outputs/wp63/
 │   ├── make_twin_gripper_mjcf.py     writes src/twin/assets/robotiq_2f85_closed.xml
 │   ├── twin_scripted_close.py        WP 2.3 scripted close, R2, R3 -> outputs/wp23/
+│   ├── twin_sensitivity.py           WP 3.4 Part A (R1, R2, R6) -> outputs/wp34_62/sensitivity/
+│   ├── fit_twin_controller.py        WP 6.2 fit, R3-R5 -> configs/twin_controller.json, outputs/wp34_62/
 │   └── twin_replay_demos.py          WP 2.3 R1 replays -> outputs/wp23/replay/
 ├── tests/
 │   ├── conftest.py                   sets MUJOCO_GL=egl on Linux
-│   ├── test_twin_*.py                15 files, 323 tests
+│   ├── test_twin_*.py                19 files, 361 tests
 │   ├── test_trust_weighting.py       37 tests
 │   ├── test_docs.py                  drift tests for these pages and the book skeleton
 │   └── fixtures/twin_fk_reference_ur5.json

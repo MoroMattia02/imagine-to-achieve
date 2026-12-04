@@ -588,13 +588,6 @@ def test_a10_commanded_opening_is_flagged_and_changes_nothing(cfg, close):
     assert np.array_equal(a.gripper_geoms, b.gripper_geoms)  # the finger geometry itself
 
 
-def test_controller_lag_is_not_used_by_the_scene(cfg, close):
-    p = ts.PhysicsParams.from_config(cfg, ts.LaptopGeometry.from_config(cfg))
-    _, a = _run_close(cfg, close, params=p)
-    _, b = _run_close(cfg, close, params=dataclasses.replace(p, controller_lag_frames=6.0))
-    assert np.array_equal(a.qpos, b.qpos)
-
-
 def test_gripper_model_closed_band(cfg):
     g = ts.GripperModel.from_config(cfg)
     assert g.mode == "fixed_closed"

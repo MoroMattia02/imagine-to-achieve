@@ -266,6 +266,13 @@
    "source": "placeholder",
    "item": "O2",
    "note": "rubber feet on wood; middle of the prior"
+  },
+  "theta_snap": {
+   "value": 0.0,
+   "unit": "deg",
+   "source": "decision",
+   "item": "O33",
+   "note": "default psi: no falling shut (decision 2 Dec, wp34_62_spec.md section 0); below theta_snap a closing torque hinge_frictionloss + lid_mass g l_c acts (placeholder magnitude, twin.scene.snap_torque); does the T430's lid snap shut near closed? (lab)"
   }
  },
  "numerical": {
@@ -526,6 +533,17 @@
    "unit": "1",
    "source": "placeholder",
    "item": "O2"
+  },
+  "theta_snap": {
+   "value": [
+    0.0,
+    20.0
+   ],
+   "dist": "uniform",
+   "unit": "deg",
+   "source": "placeholder",
+   "item": "O33",
+   "note": "drawn only by ParamPrior(snap=True), as the last draw; a draw's hold condition applies on [theta_snap, lid_angle0] when theta_snap > 0. Theta for verdicts (T7, WP 5.1) and Step 5.1 use snap=True (decision 4 Dec)"
   }
  },
  "render": {
