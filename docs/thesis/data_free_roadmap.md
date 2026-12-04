@@ -285,12 +285,10 @@ Replaced on 2 Dec 2026 by [`wp23_scene_spec.md`](wp23_scene_spec.md) (the real T
 - Fit $T_v$ (6 parameters per camera) by maximising the IoU between rendered robot masks at known joint angles and observed robot masks, over $M$ frames with different poses. Initialise from a coarse grid or a rough guess.
 - **Test:** render the arm from a known camera at 10-20 joint configurations, perturb $T_v$, recover it. Report the error vs the number of frames and vs mask noise.
 - **Note:** real use needs realistic UR5 visual meshes (the capsules are too crude). Find the ROS-Industrial `universal_robot` UR5 meshes and check their licence; download them yourself, since the sandbox cannot. Record this in `progress.md`.
-### WP 3.4 Physics identifiability and controller lag (Step 5.1 on synthetic data) (≈ 2 days)
- 
-- **Sensitivity:** for the scripted close, compute finite-difference derivatives of the lid-angle trajectory with respect to each component of $\psi$. The proposal's $\psi$ (Step 1) is hinge friction and damping, gripper-lid friction and laptop-table friction. `PhysicsParams` also has lid mass and COM, which are extras: include them, but keep the proposal's four as the main set. This is a *sensitivity matrix* (new: rows are time steps, columns parameters; entry = how much the lid angle at that time moves per unit change of that parameter). Parameters with near-zero columns, or columns nearly parallel to each other, cannot be pinned down from demos. The prior then stays wide there and the twin will abstain more.
-- **Recovery:** generate "observed" trajectories at a known $\psi$ and fit $\psi$ back by grid or random search, first on the state (lid angle), later on the change features (Phase 4). State-level recovery is an upper bound on what video can give.
-- **Controller model (Step 3, M3):** the proposal fits both *delay and gains* from commanded vs measured poses. Simulate commanded vs measured joints with a known lag of 0-2 frames and known actuator gains, and recover both.
-- **Output:** a table of identifiable and non-identifiable parameters. It is a method-chapter result and tells you which lab questions matter most (e.g. whether to ask for the hinge torque).
+### WP 3.4 Physics identifiability and controller model
+
+Replaced on 2 Dec 2026 by [`wp34_62_spec.md`](wp34_62_spec.md) (WP 3.4 + WP 6.2: sensitivity of the twin to ψ, the controller model, its fit on the real demos).
+
 ---
  
 ## 5. Phase 4: GPU-side tools (lab PC, checkpoints)
@@ -393,13 +391,7 @@ This section replaces the order of the §7 checklist. Additions the data showed 
    - the state rotvec of 8 episodes (0, 14, 15, 16, 23, 26, 31, 39; eval: 14, 26, 31) sits on the other branch from all actions. Check how production seeds Ctrl-World from such a first frame (`_match_axis_angle_branch`, `state_to_ctrl_world_eef_state`) **(check)**, and note it for the A_demo state box (O20, V24).
 4. **§7 item 3, partly: WP 2.3 with `mode="fixed_closed"`.** The gripper is closed in every demo: commanded 255/255, measured 228-230/255. Geometry stays placeholder until the lab answers (O27; laptop: a Lenovo ThinkPad with a rear battery at the hinge, model and dimensions (check)).
 4a. **NEW WP 6.3, laptop placement from the robot's descent onto the lid (done 1 Dec, re-scoped twice).** The spec fitted an arc around the hinge; the fingers slide along the lid and the descent starts in the air, so the path shows neither the hinge nor the contact. Done instead (`twin.lid_descent`, `scripts/laptop_geometry_from_demos.py`): the descent segment, the closed-lid TCP height and position, a consistency check against the T430 thickness, the spread over the episodes and split halves; the side-camera onset as report only. **The hinge fit moves to after WP 3.3:** the lid angle per frame from the calibrated side camera, then a linear fit (O31). Finger-lid friction joins ψ for Step 5.1 (O32).
-5. **NEW WP 6.2, controller model on the real demos** (the real part of WP 3.4, after its synthetic part, ≈ 1 day).
-   - Commanded and measured joints exist at 30 Hz for all 40 demos. A plain shift gives a lag of **≈ 5 frames (167 ms)**.
-   - **NEW:** widen WP 3.4's synthetic recovery range from 0-2 to 0-10 frames.
-   - Fit delay and gains on the fitting half, report on the calibration half.
-   - Compare in joint space or with FK of the measured joints. The recorded EEF state differs from the nominal FK by a constant ≈ 1.5 mm / 0.6° (V26).
-   - **NEW (check):** the policy's anchor is a measured state while its targets are commands, so each chunk's first delta contains the ≈ 10 mm command-to-state gap.
-   - **NEW (report only, V29):** the tracking residual may grow when the fingers meet the lid, which would mark the contact the path does not show (WP 6.3).
+5. **WP 6.2:** replaced on 2 Dec 2026 by [`wp34_62_spec.md`](wp34_62_spec.md), together with WP 3.4.
 6. **§7 item 7, partly: G1 inputs.** Frame 0 of every episode and camera is extracted for all four tasks (`laptop_data/other/g1_first_frames/`, 1,470 PNGs). **NEW:**
    - duck, Push-T and cups store only EEF states, so their `q0` comes from IK;
    - cups episodes 50-99 carry a +185 mm tool-Z TCP offset (lab note): use a `_tcp_offset_corrected` variant for any state-based step (check which one the cups models used; the configs point at the raw `nest_four_cups`).

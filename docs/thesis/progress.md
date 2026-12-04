@@ -628,7 +628,21 @@ Acceptance (1 mm / 0.1 deg): met by a wide margin; the solver tolerance is 1e-6.
 
 ## In progress
 
-Nothing half-done. WP 2.3 is staged as one commit; the WP 6.3 fix is committed (`90bc362`). WP 6.3 is closed.
+**WP 3.4 + WP 6.2 (`docs/thesis/wp34_62_spec.md`, 2 Dec; replaces WP 3.4 in roadmap §4 and item 5 of §7a, now one-line pointers): identifiability of ψ and the controller model.** WP 2.3 is committed (`2f78a23`).
+
+**Your decisions carried in (2 Dec, spec §0; also in `open_items_and_deviations.md`):**
+- **O36, servo yield:** kp and kv unchanged; Part B measures the real arm's deviation during contact (R5), you decide afterwards.
+- **O35, gripper bake:** keep 229/255; revisit only if WP 3.3's silhouettes show the 6.4 mm gap. The tape in E4 is a lab question.
+- **O33, falling shut near closed: a new parameter θ_snap in ψ.** Below θ_snap a closing torque frictionloss + m g l_c (placeholder) acts on the lid; θ_snap = 0 means none. Prior U[0°, 20°] (placeholder); default 0, so WP 2.3's defaults stay. A draw's hold condition applies on [θ_snap, θ₀]. Not a drawn θ_hold,min (that only raises the friction). Lab question: does the T430's lid snap shut?
+
+**Step 0 (before any test of this WP): fitting-half episodes 5, 17, 33, commanded vs measured joints and FK TCP** (joint backup; command home rows hidden). Plots in `outputs/wp34_62/step0/` (gitignored): `ep{005,017,033}_whole.png` (the whole episode, 64-frame chunk starts, the WP 6.3 descent), `ep{…}_zoom.png` (two chunk boundaries and the descent, per joint: the command, the command shifted by 6 frames, the measured joints and the twin's converted command of WP 6.1), `speed_check.png` (wrist-1 speed around its maximum; histograms of measured joint speeds over the fitting half). Numbers from a scratch script (velocity cross-correlation, speeds), not a fit.
+
+1. **How the measured joint approaches the delayed command: smoothly, like a delay plus a first-order lag.** No overshoot or ringing in any joint of the three episodes; after a command step the measured joint closes the gap fast at first, then slower (e.g. w2 in episode 33, frames 112-125). No rate limit: the measured speed is a smoothed copy of a jagged command speed (command 0-60 deg/s with one-frame spikes of 78 and 129 deg/s; measured up to 37 deg/s there), and over the fitting half the measured speeds have a smooth tail with no pile-up (wrist 1 up to 53.4 deg/s, elbow 46.0). No steps: every frame moves. The *command* itself is a staircase (updated every few frames, irregularly) with occasional one-frame spikes of 0.05-0.1° (pan, w2, w3) that the arm filters out.
+2. **The delay looks constant, about 4 frames.** Peak of the velocity cross-correlation, per joint (pan, lift, elbow, w1, w2, w3): episode 5: 2.3, 5.0, 4.3, 4.4, 4.1, 2.6; episode 17: 3.4, 3.9, 4.6, 4.6, 4.6, 3.4; episode 33: 4.5, 4.0, 3.9, 4.1, 4.6, 5.2 frames. The joints that move a lot (lift, elbow, w1, w2) give 3.9-5.0; pan and w3 move little (correlation 0.45-0.65) and scatter more. In 64-frame windows (the joint with the most motion): 3.4-6.4 frames, mostly 4.0-5.0. WP 6.1's best plain shift (6 frames) fits about 4 frames of delay plus the smoothing's own lag on ramps ((1 − K)/K frames for the model of §2.1).
+3. **Chunk boundaries: nothing in the recorded commands** (the demos are teleoperated; the 64-frame chunks are the twin's). **The twin's converted command steps** on each chunk's first frame (WP 6.1's anchor effect): 0.55-3.3° (largest joint) against the measured anchor, where the recorded command moves 0.35-0.53° per frame (median; p95 0.97-1.31°, max 1.9-4.3°). That step is what the controller meets in deployment (R4).
+4. **Nothing visibly changes during the descent or at contact**: the measured joints keep following the delayed command (by eye; R5 measures the residual).
+
+**Verdict: the traces stay within the models of §2.1** (delay + first-order lag; no overshoot, no rate limit, no varying delay beyond the estimator's scatter), so I continued without stopping.
 
 ## Open problems
 
