@@ -1,10 +1,34 @@
 # Twin progress log
 
-Last updated: 4 Dec 2026 (WP 3.4 + 6.2 done: θ_snap, the identifiability of ψ, the controller model). Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
+Last updated: 8 Dec 2026 (the lab's answer to the 1 Dec request recorded, docs only; WP 4.3 still waits for your review). Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
 
 ## Done
 
-**WP 3.4 + WP 6.2 (`docs/thesis/wp34_62_spec.md`, 2 Dec; C5 corrected to 64-frame chunks on 4 Dec, `94e70fe`; replaces WP 3.4 in roadmap §4 and item 5 of §7a, now one-line pointers): identifiability of ψ and the controller model. Done (4 Dec): C1-C7 pass; R1-R6 reported. Chosen controller: M1, d = 2 frames, K = 0.2217. Two of the four main ψ parameters are invisible in demos (O37).** Items 1-2 of the spec's prompt (your decisions, Step 0) were committed by you in `806a86a`; items 3-5 are commit `c40a55b` (pushed).
+**The lab's answer to the 1 Dec request (not a WP; docs only, no code changed). Recorded 8 Dec.** Sources: a PDF from Yuheng Qiao (5 Dec) and a message from Sichao (8 Dec), as you passed them on; anything not yet confirmed is marked (check). Per request: `data_inventory.md` §4. Items: `open_items_and_deviations.md`.
+
+| Topic | Lab answer | Where it went |
+|---|---|---|
+| Files (O24) | Policy checkpoint (iter 500), policy action statistics, Ctrl-World `stat.json` and the reward model **reported available on the lab's cluster, not yet transferred**. **The Ctrl-World 100k checkpoint is reported lost.** The lab offered to retrain it; you asked for the exact original recipe, its config and its episode list. Sichao's later message says the Cosmos checkpoint was not saved, which contradicts the PDF; you asked which one is missing, or both (check) | O24; inventory §4.1 |
+| Policy config (F2) | Overwritten when training was resumed to iter 1000; same architecture per the lab (check), not byte-identical. Its sha256 will not match `configs/close.yaml`, and preflight stops on a mismatch (`preflight.py:151`, read, not run) | **new O39** |
+| Split (O23) | The policy's held-out episodes are 6, 7, 14, 20, 26, 31, 32, 37, identical to `tasks.py` | O23 stays open for Ctrl-World and the reward model |
+| Calibration (O28) | The cameras were never calibrated: no extrinsics, no hand-eye transform. Intrinsics requested on 8 Dec (`rs-enumerate-devices -c`) | O28; the extrinsics come from WP 3.3 fits |
+| Sync (V28) | No hardware sync, no timestamps; cameras and robot state read one after another at about 20 Hz, tens of ms apart | V28; **new O40**: the camera-state time offset is an uncertain parameter in WP 3.3 |
+| Controller | Recording: `servoJ` following the GELLO leader's joints; deployment: `servoL` | **new O41**: M1 was fitted on `servoJ` data, so M3 holds for the demos only; E4 needs `servoL` data or parameters |
+| Ctrl-World retrained? | (follows from the files) | **new deviation** (`open_items_and_deviations.md` §2, "Lab answer"): if Ctrl-World is retrained, the audited model is not the one used in AWYI; pending the lab's confirmation |
+
+**D405 order in the lab code (read 8 Dec): not settled.** The task: find the order in which the recording code opens the two D405s (`218622277783`, `130322272869`), to map them to `d405_0` and `d405_1`. The only code in `data_awyi/` that opens cameras by serial is `CameraManager.init_cameras` (`data_awyi/ur5_controller/get_pos_revised_class_movel.py:40-54`). It opens cameras in the insertion order of `camera_map`. With the map in `get_pos_revised_class.py:13-18`, that order would be `218622277783` (`side_1`), then `819612070593` (`side_2`, D435), then `130322272869` (`wrist_1`). The map in its own file (lines 14-20) has only `218622277783`. **This is not the laptop recorder.** It saves only the first camera (`primary_{i}.jpg`, lines 110-125) and drives with a SpaceMouse and `moveL` (lines 397-467). It also calls the second D405 a wrist camera, while the laptop's wrist camera is the D435. The keys `RealsenseD405-0_rgb` and `RealsenseD405-1_rgb` come from the GELLO recorder (`gello_data_collection_minimal`, named in `duck_0731/conversion_summary.json:3` and the Push-T and cups summaries). That recorder is not in `data_awyi/`. `data_process/convert_merged_duck_lerobot.py:48-52` only maps those keys to dataset names. So the mapping needs the lab (inventory §4.2, follow-ups).
+
+**Report-only check (8 Dec, timeboxed to 20 min, took about 15; nothing changed).** Question: is the share of recorded-waypoint rows in the 30 Hz data consistent with a ~20 Hz loop (about 2/3)? Method, from two scratch scripts (not in the repo): consecutive rows of the joint backup, home rows left out. A row counts as a new recorded value when it differs from the row before. Resampling a 20 Hz loop to 30 Hz by holding values would give about 2/3; linear interpolation would give a period-3 pattern in the second differences.
+- **Commanded joints: 11,715 of 11,779 row pairs change (99.5 %;** per episode 97.4-100 %). The few repeats are runs of 2-9 equal commands. The EEF action: 11,714.
+- **Measured joints: 11,779 of 11,779 (100 %)**; the EEF state too.
+- **No interpolation pattern:** the median \|second difference\| of the measured joints, by `frame_index` mod 3, varies by a factor of 1.14 per episode (median; 1.01-1.34; none above 1.5; the largest phase differs between episodes). The commanded joints give 1.12. Controls: a synthetic 20 Hz signal linearly interpolated to 30 Hz gives 1.96, native 30 Hz samples 1.00.
+- **Answer: no, not consistent with 2/3.** Each row is most likely one loop iteration, with rows stamped 1/30 s apart. Then either the loop ran closer to 30 Hz than 20, or the data's time axis runs 1.5× too fast (check with the lab). The lab's duck conversion supports the one-row-per-iteration reading. It parses an ISO time from each raw `.pkl` file name, only checks that the times increase, and writes one row per `.pkl` at `FPS = 30` (`convert_merged_duck_lerobot.py:25, 79-87, 157-165, 244-255`). If the laptop's raw files are named the same way, the real step period can be measured from them (check). Not done here: anything that depends on the answer (the lag in ms, the controller fit, the policy's 15 Hz windows).
+
+**Book:** chapter 04 (`docs/book/chapters/04_twin.tex`), where it states these facts: the inventory table of "The data the twin needs" (statistics, intrinsics, extrinsics, robot and controller, training episodes, the lab's checkpoints), a timing item in the dataset subsection, one paragraph in the controller section (`servoJ` vs `servoL`), and the cameras row of the status table. No people are named in the book. **One layout fix:** with the added text, Figure 5.4 (`twin:fig:theta`, `[h]`) floated onto the page of the `longtable` in "So how is the twin saved?". `longtable` leaves no room for such a float, so the page overflowed by 144 pt and the next figure was cut off at the page bottom. The figure block now sits before the bullet list it illustrates; its content is unchanged. Changing only the float specifier (`[htbp]`, `[tbp]`, `[!htbp]`, `[b]`) did not help.
+
+**Checks (8 Dec):** `python -m pytest tests/test_docs.py -q` 24 passed; `mkdocs build --strict` exit 0, no warning; `make -C docs/book` (TinyTeX) 86 pages, no error, no undefined reference, no overfull vbox. The one overfull hbox (3.9 pt, `figures/04_mujoco.tex`) is also in the build at HEAD. The test suite was not run (no code changed).
+
+ C5 corrected to 64-frame chunks on 4 Dec, `94e70fe`; replaces WP 3.4 in roadmap §4 and item 5 of §7a, now one-line pointers): identifiability of ψ and the controller model. Done (4 Dec): C1-C7 pass; R1-R6 reported. Chosen controller: M1, d = 2 frames, K = 0.2217. Two of the four main ψ parameters are invisible in demos (O37).** Items 1-2 of the spec's prompt (your decisions, Step 0) were committed by you in `806a86a`; items 3-5 are commit `c40a55b` (pushed).
 
 **Your decisions carried in (2 Dec, spec §0; also in `open_items_and_deviations.md`):**
 - **O36, servo yield:** kp and kv unchanged; Part B measures the real arm's deviation during contact (R5), you decide afterwards.
@@ -775,6 +799,14 @@ Acceptance (1 mm / 0.1 deg): met by a wide margin; the solver tolerance is 1e-6.
 
 ## Open problems
 
+- **Lab answer (8 Dec), open problems** (details in `open_items_and_deviations.md`):
+  - **Which checkpoint is missing** (O24): the PDF reports the policy at iter 500 as available and Ctrl-World as lost. Sichao's message says the Cosmos checkpoint was not saved. Asked (check).
+  - **Ctrl-World may be retrained:** the audited model would then not be AWYI's (new deviation, pending). Asked for the original recipe, its config and its episode list. It also decides O23 and O30 for the retrained model.
+  - **F2 will fail the hash check** (O39): it was overwritten at the resume to iter 1000. Your call on arrival.
+  - **No calibration exists** (O28): the extrinsics come from WP 3.3, with the camera-state offset as an extra parameter (O40). The intrinsics are requested (8 Dec). The D405 serial → key mapping is still open, and the lab code does not settle it.
+  - **The frame period is in question** (V28, report only): the rows look like one loop iteration each, not a 20 Hz loop resampled to 30 Hz. Either the loop ran near 30 Hz, or the time axis is 1.5× too fast (check with the lab). If it is too fast, every lag in ms (V27, M1's 67 ms delay) and the policy's 15 Hz windows describe a faster world than the real one. Nothing was changed.
+  - **`servoJ` in the demos, `servoL` in deployment** (O41): M1 holds for the demos only; E4 needs `servoL` data or parameters. Which controller stage the twin runs in E1-E3 is open.
+  - **No answer recorded yet** on the base models, the gripper (O27), the laptop, joint limits, table height, the EEF-state offset (V26) and depth.
 - **WP 3.4 + 6.2 (4 Dec, done), open problems:**
   - **Your decisions:** O36 (kp, kv; the R5 numbers are in); O38 (how Step 5.1 fits p(ψ): the random search plus refine reached 0.5° in 2 of 5 synthetic targets).
   - **Two main ψ parameters are invisible in demos** (hinge damping, μ base-table; O37); the hinge friction is visible only from the 55° start. Step 5.1 will leave them near the prior; verdicts that hinge on them must hold over it.
@@ -864,6 +896,12 @@ Acceptance (1 mm / 0.1 deg): met by a wide margin; the solver tolerance is 1e-6.
 - **The trust subset needs `PYTHONPATH=third_party/rlinf_runtime`:** `test_algorithms_contracts_rewards.py` imports `rlinf.rewards` (O14).
 
 ## Exact next step
+
+**After the lab's answer (8 Dec):**
+1. You: review the staged docs changes and commit them (message in the chat); push.
+2. Lab (follow-ups in `data_inventory.md` §4.2): which checkpoint is missing; the Ctrl-World recipe, config and episode list if it is retrained; the transfer of F1, F3, F5, F6; the intrinsics; which D405 serial is mounted where; whether the raw `.pkl` names hold step times (the frame period); the deployed `servoL` settings (O41).
+3. On arrival of files: put them in `laptop_data/`, run `python scripts/inspect_laptop_data.py` (F2 will print DIFFERS, O39), then V3, V23, O20, O22, O30 and WP 4.1 (with a retrained Ctrl-World only after the deviation is settled).
+4. Unchanged: WP 4.3 waits for your "go" (In progress).
 
 **After WP 3.4 + 6.2 (4 Dec):**
 1. ~~You: review the staged changes and commit them; push.~~ Done: `c40a55b`, pushed.

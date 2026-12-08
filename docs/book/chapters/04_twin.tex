@@ -67,24 +67,28 @@ Two consequences worth keeping in mind:
 UR5 kinematic constants, 0.18\,m TCP & DH table of the robot (\cref{twin:sec:robot}); the twin must reproduce the function that produced Ctrl-World's conditioning states & repo, \code{eef\_pose\_adapter.py} & read, used (T1)\\
 First frames of the 40 episodes & 3 images (\code{d405\_0\_rgb}, \code{d405\_1\_rgb}, \code{d435\_rgb}) and \code{observation.state}; input of the initialiser (B) and $q_0$ & LeRobot dataset \code{close\_desktop\_lerobot\_joint\_3cam} & \textbf{missing}\\
 Full demonstrations (40) & videos, states, actions over time: calibration (C), demo replay check of T2, phase map & same dataset & \textbf{missing}\\
-Action statistics (q01/q99) & gripper clip range used by production; probe range $\mathcal A_{\text{demo}}$ & file at \code{action\_stats\_path} & \textbf{missing}\\
-Camera intrinsics & $K_v$ of the three RealSense cameras at the recorded resolution & lab (request 2) & \textbf{missing}\\
-Camera extrinsics & $T_v$; or estimated from robot silhouettes in the demos (WP 3.3) & lab or estimated & \textbf{missing}\\
+Action statistics (q01/q99) & gripper clip range used by production; probe range $\mathcal A_{\text{demo}}$ & file at \code{action\_stats\_path} & on the lab's cluster, not transferred\\
+Camera intrinsics & $K_v$ of the three RealSense cameras at the recorded resolution; the lab never calibrated the cameras, so these are the values stored in each camera & lab, read from the cameras (requested 8 Dec 2026) & \textbf{missing}\\
+Camera extrinsics & $T_v$ of the two fixed cameras and $T_{EC}$ of the wrist camera. No calibration exists (lab, 5 Dec 2026), so all three are estimated from robot silhouettes in the demos (WP 3.3), with the camera--state time offset as an extra unknown & estimated (WP 3.3) & to estimate\\
 Laptop measurements & base and lid boxes, hinge position, maximum opening & lab (request 3) & placeholders\\
 Gripper geometry & finger shape and opening; how the lid is pushed & lab (request 4) & placeholders\\
-Robot confirmation & UR5 or UR5e, TCP offset, joint limits, controller & lab (request 5) & assumed UR5\\
-Ctrl-World training episodes & which demos Ctrl-World was fine-tuned on (fair phase map) & lab / authors (request 6) & unknown\\
-Model weights & SAM 3 (initialiser), V-JEPA 2 (comparison), Ctrl-World checkpoint (probes) & public / released & to install\\
+Robot and controller & UR5 or UR5e, TCP offset, joint limits, controller. The demos were recorded under \code{servoJ}, following a GELLO leader arm; deployment uses \code{servoL} (\cref{twin:sec:controller}) & data; lab (5 Dec 2026) & UR5 (CB series) from the data; joint limits unknown\\
+Training episodes of each model & which demos each model was trained on (a fair phase map needs Ctrl-World's). The policy's 8 held-out episodes are those of \code{tasks.py} (lab, 5 Dec 2026) & lab / authors & policy known; Ctrl-World and success classifier unknown\\
+Lab checkpoints & the policy (iter 500), Ctrl-World (probes, replays) with its \code{stat.json}, the success classifier & lab & on the lab's cluster, not transferred; Ctrl-World's checkpoint reported lost, retraining offered \chk\\
+Model weights & SAM 3 (initialiser), V-JEPA 2 (comparison) & public / released & to install\\
 \bottomrule
 \end{tabularx}
 \end{center}
 
-\subsection{What is inside the dataset, and two open questions}
+\textbf{If Ctrl-World is retrained.} The lab reports that the Ctrl-World checkpoint AWYI used is lost, and has offered to retrain it \chk. The model audited here would then not be AWYI's. The results would carry over to AWYI's model only as far as the recipe, configuration and training episodes match. This deviation is pending the lab's confirmation.
+
+\subsection{What is inside the dataset, and three open questions}
 The env reads the dataset in \code{CtrlWorldEnv.reset} (\code{RT\/envs\/world\_model\/world\_model\_ctrl\_world\_env.py}, line~2050): for every reset episode it takes \code{episode\_data["start\_items"][0]}, the first frame, with its images and \code{observation.state}. The training and evaluation episodes are fixed in \code{src\/rlinf\_modified\/tasks.py}: 32 training ids and the 8 others ($\{6,7,14,20,26,31,32,37\}$) for evaluation. The dataset path in \code{configs/close.yaml} (line~179) is a placeholder, \code{\/path\/to\/shared\/datasets\/close\_desktop\_lerobot\_joint\_3cam}.
 
 \begin{itemize}
 \item \textbf{Joints or end-effector pose?} \code{observation.state} has 7 numbers, and two dataset formats in the code use the same layout: joints \code{[q0..q5, gripper]} or end-effector pose \code{[x, y, z, rx, ry, rz, gripper]}. Which one this dataset holds decides how the twin gets $q_0$ and the base transform $T_{WB}$ (\cref{twin:sec:ik}). \emph{Settled by the data (30 Nov 2026):} the delivered file holds end-effector poses in the UR5 base frame, and a backup of the same rows holds the joints, so $q_0$ comes from the backup; the world frame is the robot base, $W=B$ (decided 1 Dec 2026).
 \item \textbf{Image size.} \code{cameras.py} records the dataset views as $480\times640$ and the loop views as $192\times320$ \chk. That resize is not aspect-preserving, so the intrinsics must be rescaled with the env's exact resize (or crop) rule.
+\item \textbf{Timing.} The recording had no hardware synchronisation and no timestamps. The cameras and the robot state were read one after another in one loop at about 20\,Hz, so an image and the state stored with it are tens of milliseconds apart (lab, 5 Dec 2026). This offset is an unknown of the camera fit (WP~3.3). The rows are stamped at 30\,Hz, yet almost every row carries a new value and there is no trace of interpolation. Each row is therefore most likely one loop iteration, and whether the 30\,Hz time axis is the real one is open \chk.
 \end{itemize}
 
 \subsection{Which split is used for what}
@@ -124,18 +128,19 @@ MuJoCo separates what never changes during a simulation from what does.
 
 \subsection{Where the twin's quantities live}
 The proposal's uncertainty set $\Theta=\Psi_K\times\hat\X_\nu$ (eq.~9) maps onto these objects in a precise way, which decides how the code is organised:
-\begin{itemize}
-\item \textbf{Physics parameters $\psi$} (hinge friction and damping, friction coefficients, masses) are \emph{constants} of a simulation: they live in \code{MjModel} arrays (\code{dof\_frictionloss}, \code{dof\_damping}, \code{geom\_friction}, \code{body\_mass}). One $\psi$ $\Rightarrow$ one model, either a separate \code{MjModel} or the same one with these arrays overwritten before the rollout (for masses, derived constants may need recomputing with \code{mujoco.mj\_setConst} \chk).
-\item \textbf{The start scene $x_0$} (laptop position, yaw, lid angle) and the robot joints $q_0$ are \emph{state}: they are entries of \code{MjData.qpos}.
-\item \textbf{One element $\vartheta=(\psi,x_0)$} is therefore one (model, data) pair. With $K$ samples of $\psi$ and $M$ near-optimal fits, the twin runs $K\cdot M$ independent rollouts on the same actions (\cref{twin:fig:theta}).
-\end{itemize}
-
+% Placed before the list (8 Dec): placed after it, the figure floated onto the page of the
+% longtable below, which does not leave room for floats, and the page overflowed.
 \begin{figure}[h]
 \centering
 \input{figures/04_theta}
 \caption{The uncertainty set $\Theta$ as a grid of MuJoCo objects: rows share a model (one physics), columns share a start scene. The proposal subsamples $|\Theta|$ to about 16.}
 \label{twin:fig:theta}
 \end{figure}
+\begin{itemize}
+\item \textbf{Physics parameters $\psi$} (hinge friction and damping, friction coefficients, masses) are \emph{constants} of a simulation: they live in \code{MjModel} arrays (\code{dof\_frictionloss}, \code{dof\_damping}, \code{geom\_friction}, \code{body\_mass}). One $\psi$ $\Rightarrow$ one model, either a separate \code{MjModel} or the same one with these arrays overwritten before the rollout (for masses, derived constants may need recomputing with \code{mujoco.mj\_setConst} \chk).
+\item \textbf{The start scene $x_0$} (laptop position, yaw, lid angle) and the robot joints $q_0$ are \emph{state}: they are entries of \code{MjData.qpos}.
+\item \textbf{One element $\vartheta=(\psi,x_0)$} is therefore one (model, data) pair. With $K$ samples of $\psi$ and $M$ near-optimal fits, the twin runs $K\cdot M$ independent rollouts on the same actions (\cref{twin:fig:theta}).
+\end{itemize}
 
 \subsection{So how is the twin saved?}
 Not as one tensor. Each part is stored in the form that fits it:
@@ -317,6 +322,8 @@ M2 & 2 & 0.22--0.32 per joint & 0.55\,mm\\
 \end{center}
 M1 is chosen: 2 frames (67\,ms) of delay, then a lag that closes 22\,\% of the remaining gap per frame (time constant $-1/\ln(1-K)\approx4$ frames). WP~6.1's plain 6-frame shift gave 1.61\,mm on the same half; on a ramp M1 lags $2+(1-0.2217)/0.2217\approx5.5$ frames, so the shift was the right order but missed the smoothing. End to end (recorded actions $\to$ 10-D $\to$ \code{ActionsToJoints} $\to$ M1, the controller's state carried across 64-frame chunks), the twin's arm is 0.57\,mm from the measured one (median; 11.8\,mm without the controller stage).
 
+\textbf{For the demonstrations only.} During recording the arm followed the joints of a GELLO leader arm through \code{servoJ}, while the policy is deployed with \code{servoL} (lab, 5 Dec 2026). M1 is fitted on \code{servoJ} data, so M3 holds for the demonstrations only (calibration replays). The test on the robot (E4) needs \code{servoL} data or its parameters (O41).
+
 \begin{incode}[: \code{src/twin/controller.py}, \code{configs/twin\_controller.json}]
 Fitted by \code{scripts/fit\_twin\_controller.py}. \code{ControllerModel(delay, gain)} with \code{reset(q0)} and \code{step(q\_cmd)}; it keeps the last $d$ commands and $\hat q$ between chunks, so a trajectory stepped in 64-frame chunks equals the same trajectory stepped at once, bit for bit. \code{fit\_controller}, \code{fit\_on\_split} (fitting half only), \code{select\_model}, \code{tcp\_errors}; the fitted models are read with \code{load\_controller\_params()}. The session runs actions $\to$ \code{ActionsToJoints} $\to$ \code{ControllerModel} $\to$ \code{LaptopScene}.
 \end{incode}
@@ -493,8 +500,8 @@ Robot FK and MJCF (T1) & \done & fix the Linux/Windows 1-ulp asset test (WP 1.1)
 Actions $\to$ EEF $\to$ joints (T2) & \done{} synthetic & demo check when the dataset arrives (Phase 6)\\
 Headless render (T0) & not started & WP 1.1\\
 Laptop scene, physics (T3) & \done & WP 2.3 (placeholder hinge and lid angle until WP 3.2/3.3); $\theta_{\text{snap}}$ (WP 3.4)\\
-Controller (Step 3, M3) & \done & fitted on the demos (WP 6.2): M1, $d=2$, $K=0.2217$\\
-Cameras, masks (T4) & \skel & WP 3.1; real values from the lab or WP 3.3\\
+Controller (Step 3, M3) & \done & fitted on the demos (WP 6.2): M1, $d=2$, $K=0.2217$ (\code{servoJ}); E4 needs \code{servoL} (O41)\\
+Cameras, masks (T4) & \skel & WP 3.1; intrinsics from the lab (requested); extrinsics from WP 3.3, since no calibration exists\\
 Initialiser (T5) & \skel & WP 3.2 on synthetic renders, then real frames\\
 Calibration (Step 5) & \planned{} (identifiability done) & WP 3.3 (side camera), then $p(\psi)$ on the demos (Step 5.1)\\
 Session with $\Theta$ (T7) & \skel{} (kinematics only) & after T3 and T4\\
