@@ -36,12 +36,28 @@ Data-free roadmap and the current WP: `docs/thesis/data_free_roadmap.md`.
   unless you ran it and saw the output.
 - Every milestone has acceptance criteria in the plan; write the test first.
 - Never run or submit cluster jobs (sbatch, scancel); write the script and tell me.
-- Do not add dependencies or install packages without asking. `mujoco` will be needed.
+- Do not add dependencies, install packages or download weights, datasets or tools without asking.
+- Nothing in `third_party/`. Local clones of third-party code go in the gitignored `external/`.
 - Small commits per milestone on branch `twin`. Do not push; I push.
 - No data, weights, credentials or `.env` files in git.
 
+## Method rules (since 1 Dec)
+- Before specifying or testing anything on real data, look at 2-3 real episodes.
+- Pass criteria are fixed before the first run. A failed criterion is reported with its
+  numbers, then stop. Never change a criterion or a frozen config after seeing results.
+- Timebox side measurements; when the time is up, report what you have.
+- Any default number taken from data uses the fitting half only (`configs/close_twin_split.json`).
+- Don't estimate what the data cannot give precisely (e.g. no nominal camera field of view):
+  keep a labelled placeholder or make it an uncertain parameter.
+- Every WP has deliberate-break checks: break the code on purpose, show a test catches it,
+  revert; plus one control change the tests must not catch.
+- Privacy: no frame, mask or figure showing a person goes into git, the book or slides.
+  Nothing derived from the duck, Push-T or cups frames leaves gitignored folders.
+
 ## Commands
-- Environment: Python 3.11 only (pyproject: `>=3.11,<3.12`). Local setup (check on Windows):
+- Environment: main environment Python 3.11 (pyproject: `>=3.11,<3.12`). SAM 3 runs only in its
+  own environment `/data/moro/envs/sam3` (Python 3.12), through `scripts/sam3_runner.py`.
+  Local setup (check on Windows):
   `python -m venv .venv`, activate it, `pip install -e ".[dev]"`.
 - Tests: `python -m pytest tests/ -q` (pytest config is in pyproject; `src` is on the path).
 - Synthetic engine run: `python -m rlinf_modified.train --config configs/synthetic.yaml`.
