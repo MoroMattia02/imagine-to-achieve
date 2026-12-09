@@ -99,10 +99,12 @@ nav:
       - twin.lid_descent: reference/twin.lid_descent.md
       - twin.ik: reference/twin.ik.md
       - twin.init_fit: reference/twin.init_fit.md
+      - twin.masks: reference/twin.masks.md
       - twin.probes: reference/twin.probes.md
       - twin.render: reference/twin.render.md
       - twin.repo_import: reference/twin.repo_import.md
       - twin.robot: reference/twin.robot.md
+      - twin.sam3_masks: reference/twin.sam3_masks.md
       - twin.scene: reference/twin.scene.md
       - twin.sensitivity: reference/twin.sensitivity.md
       - twin.session: reference/twin.session.md

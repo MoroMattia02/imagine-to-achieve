@@ -26,10 +26,12 @@ flowchart TD
         twin_ik["ik.py<br/>uses numpy"]
         twin_init_fit["init_fit.py<br/>uses numpy"]
         twin_lid_descent["lid_descent.py<br/>uses numpy"]
+        twin_masks["masks.py<br/>uses numpy"]
         twin_probes["probes.py<br/>uses numpy"]
         twin_render["render.py<br/>uses numpy"]
         twin_repo_import["repo_import.py<br/>uses numpy"]
         twin_robot["robot.py<br/>uses numpy"]
+        twin_sam3_masks["sam3_masks.py<br/>uses numpy"]
         twin_scene["scene.py<br/>uses numpy"]
         twin_sensitivity["sensitivity.py<br/>uses numpy"]
         twin_session["session.py<br/>uses numpy"]
@@ -66,6 +68,7 @@ flowchart TD
     twin_lid_descent --> twin_demo_check
     twin_lid_descent --> twin_demo_data
     twin_lid_descent --> twin_robot
+    twin_masks --> twin_cameras
     twin_probes -.->|lazy| ext_torch
     twin_probes --> twin_actions
     twin_probes --> twin_repo_import
@@ -73,6 +76,8 @@ flowchart TD
     twin_repo_import -.->|by path, lazy| ext__file_loaded_by_path_
     twin_repo_import -.->|lazy| ext_torch
     twin_robot -.->|lazy| ext_mujoco
+    twin_sam3_masks --> twin_cameras
+    twin_sam3_masks --> twin_masks
     twin_scene -.->|lazy| ext_mujoco
     twin_scene -.->|lazy| twin_demo_data
     twin_scene --> twin_gripper
@@ -113,6 +118,7 @@ flowchart TD
 | `twin.lid_descent` | `twin.demo_check` | `Split` | at import |
 | `twin.lid_descent` | `twin.demo_data` | `DemoData`, `frame_number`, `home_target_mask` | at import |
 | `twin.lid_descent` | `twin.robot` | `fk` | at import |
+| `twin.masks` | `twin.cameras` | `DATASET_IMAGE_SIZE`, `PHYSICAL_CAMERAS` | at import |
 | `twin.probes` | `torch` | the module | lazy, in `_translation_frames`, `null_action` |
 | `twin.probes` | `twin.actions` | `ACTION_DIM`, `ActionsToJoints`, `AdapterConfig`, `JointChunk`, `PRODUCTION_ADAPTER`, `check_actions`, `identity_actions` | at import |
 | `twin.probes` | `twin.repo_import` | `load_eef_pose_adapter` | at import |
@@ -120,6 +126,8 @@ flowchart TD
 | `twin.repo_import` | `(file loaded by path)` | the whole file, with `importlib` | lazy, in `_load_by_path` |
 | `twin.repo_import` | `torch` | the module | lazy, in `load_policy_window_methods` |
 | `twin.robot` | `mujoco` | the module | lazy, in `load_ur5_model` |
+| `twin.sam3_masks` | `twin.cameras` | `DATASET_IMAGE_SIZE`, `PHYSICAL_CAMERAS` | at import |
+| `twin.sam3_masks` | `twin.masks` | `MaskSet` | at import |
 | `twin.scene` | `mujoco` | the module | lazy, in `LaptopScene.__init__`, `_quat` |
 | `twin.scene` | `twin.demo_data` | `HOME_JOINTS`, `home_target_mask` | lazy, in `replay_measured_joints`, `scripted_close` |
 | `twin.scene` | `twin.gripper` | `gripper` | at import |

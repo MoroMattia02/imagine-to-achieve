@@ -75,7 +75,7 @@ Gripper geometry & finger shape and opening; how the lid is pushed & lab (reques
 Robot and controller & UR5 or UR5e, TCP offset, joint limits, controller. The demos were recorded under \code{servoJ}, following a GELLO leader arm; deployment uses \code{servoL} (\cref{twin:sec:controller}) & data; lab (5 Dec 2026) & UR5 (CB series) from the data; joint limits unknown\\
 Training episodes of each model & which demos each model was trained on (a fair phase map needs Ctrl-World's). The policy's 8 held-out episodes are those of \code{tasks.py} (lab, 5 Dec 2026) & lab / authors & policy known; Ctrl-World and success classifier unknown\\
 Lab checkpoints & the policy (iter 500), Ctrl-World (probes, replays) with its \code{stat.json}, the success classifier & lab & on the lab's cluster, not transferred; Ctrl-World's checkpoint reported lost, retraining offered \chk\\
-Model weights & SAM 3 (initialiser), V-JEPA 2 (comparison) & public / released & to install\\
+Model weights & SAM 3 (initialiser, \cref{twin:sec:masks}), V-JEPA 2 (comparison) & public / released & SAM 3 installed in its own environment (WP 4.3); V-JEPA 2 to install\\
 \bottomrule
 \end{tabularx}
 \end{center}
@@ -367,6 +367,49 @@ Instead of reading the laptop's pose from the image with a learned detector, the
 \end{incode}
 
 %---------------------------------------------------------------------
+\subsection{Masks of the real first frames (WP 4.3) \done}\label{twin:sec:masks}
+\textbf{What it does.} Gives the initialiser its targets: SAM~3 masks of the robot, the laptop and the task objects in the first frame of every demonstration of the four tasks (laptop, duck, Push-T, cups), in one format that the twin's rendered masks will share (WP~3.1). The initialiser (WP~3.2) can then fit the scene the day the cameras are calibrated, without new code. Built in WP~4.3 (\code{docs/thesis/wp43\_sam3\_spec.md}).
+
+\begin{newc}{text-prompted segmentation, a shared mask format}
+SAM~3 takes an image and a short noun phrase (``laptop lid'') and returns every instance it finds, each with a mask, a box and a score in $[0,1]$. Which phrases, how many instances and which score threshold are chosen on a small dev set (three episodes per task, excluded from every reported number) and frozen in \code{configs/sam3\_prompts.json} before the full run; afterwards nothing in it changes because of the results. Every image becomes a \code{MaskSet}: per named part (\code{robot}, \code{laptop}, \code{lid}, \code{cup\_0}, \dots) a boolean mask at the camera's native $480\times640$, a score, and flags such as \code{count\_mismatch:cup} when a different number of instances passed than expected. The renderer will return the same type with score 1, so SAM~3's and the twin's masks are compared part by part (IoU) with no conversion.
+\end{newc}
+
+\textbf{Its own environment.} SAM~3 needs Python~3.12 and CUDA, while the repository is pinned to Python~3.11, so SAM~3 runs in a separate environment (\code{/data/moro/envs/sam3}: Python~3.12.16, torch~2.10.0, SAM~3 at commit \code{31cb7e62}) as a separate process. The main environment writes a job file, calls the runner and reads the masks back; neither imports the other's code. Inference runs in bf16 (float32 fails inside the model), on the lab PC's RTX~4070.
+
+\textbf{What SAM~3 can and cannot separate on the laptop.} The robot comes back in one to seven pieces, never as one instance, so every ``robot arm'' piece scoring at least 0.3 is merged into one \code{robot} mask. On the side camera the gripper and wrist are found, but never the robot's base cylinder, so WP~3.3 will render only the links SAM~3 sees there (O42). No phrase finds the laptop's base on any camera, and the main camera sees the lid edge-on. So \code{laptop} (the whole laptop) is stored on both cameras and \code{lid} on the side camera only; WP~3.2 will compare \code{laptop} with the rendered union of lid and base, and \code{lid} with the rendered lid (O43). On the side camera the lid lies inside the laptop mask (at most 3 pixels outside), and laptop minus lid, the visible strip of the base, is 3{,}477--6{,}158 pixels.
+
+\textbf{Results} (1{,}434 first frames, dev set excluded; 8 Dec 2026). The criteria were fixed before the run:
+\begin{center}\small
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{4.2cm}>{\raggedright\arraybackslash}X>{\raggedright\arraybackslash}p{1.6cm}@{}}
+\toprule
+\textbf{Criterion} & \textbf{Result} & \textbf{Verdict}\\
+\midrule
+Environment (S1) & SAM~3 imports, CUDA works; the weights lie under \code{/data/moro} with the expected checksum & pass\\
+Mask format, adapter (S2, S3) & 53 tests, against a stand-in runner (no GPU in CI) & pass\\
+Determinism (S4) & 20 frames in two processes: every mask bitwise equal & pass\\
+Coverage on the initialiser's cameras (S5): robot and laptop right in $\ge 90\,\%$ of the 37 laptop frames & main camera: robot 37/37, \textbf{laptop 25/37}; side camera: robot 37/37, laptop 37/37 & \textbf{fail}\\
+Memory and time (S6) & peak 7.1\,GB (limit 10\,GB); 0.22\,s per image; 6~minutes for all frames & pass\\
+Silhouette distance (S7) & synthetic masks & pass\\
+\bottomrule
+\end{tabularx}
+\end{center}
+\textbf{The failure, kept as it is.} On the main camera the frozen threshold for ``laptop'' is very low (0.05), because the right instance scored only 0.07--0.49 on the dev frames. In 10 of the 37 frames, pieces of the laptop (the edge-on lid strip or the base, 87--100\,\% inside the top instance) also pass it, so the count ``exactly one'' fails; the kept top instance looks like the whole laptop (on a contact sheet, not frame by frame) \chk. In 2 frames (episodes 31 and 37) no laptop is found at all. The failure is accepted as it is: a new counting rule chosen after seeing these frames, and tested on them, would be tuning after the fact. The selection keeps the top instance and its \code{count\_mismatch} flag; the WP~3.2 spec will fix, before its first run, how the initialiser treats flagged masks and missing main-camera laptops (O44).
+
+\textbf{The other three tasks} (numbers only; see Privacy below): the robot is found in every main- and side-camera frame; four ducks in 190 of 197 main-camera frames; the T-block in 146 of 147 and 147 of 147; four cups in all 97 main-camera frames. On the side camera, 50 of 97 cups frames show six cups above the threshold where five were expected (the four task cups and a background cup, which the cups task's configuration must exclude, V33). The wrist camera is report only: it mostly sees the gripper's taped fingers.
+
+\textbf{The silhouette fallback.} If the V-JEPA~2 comparison of \cref{method:sec:compare} does not work (its change features must cancel the appearance gap between rendered and generated frames), the proposal falls back to silhouettes: SAM~3 masks of the generated frames against the twin's rendered masks. The distance keeps the ``change since frame~0'' structure of $\Dt$: per part, $c_t=1-\mathrm{IoU}(m_t,m_0)$, and
+\[
+d(X,Y)=\operatorname*{mean}_{t\ge1}\,\bigl|c_t^X-c_t^Y\bigr|\in[0,1],
+\]
+averaged over the parts present in both videos. Frame~0 is left out of the mean because its change is zero by construction.
+
+\textbf{Privacy.} The frames are the lab's data and the repository is public, so this book contains no lab image. Some side-camera frames show lab members, in the laptop task too. Masks, overlays and contact sheets stay in gitignored folders. An overlay of one laptop frame, the main camera of episode~6 (robot red, laptop blue; checked by eye, no person visible), is kept locally at \code{laptop\_data\/other\/sam3\_masks\/figure\/laptop\_ep006\_d405\_0\_rgb\_overlay.png}.
+
+\begin{incode}[: \code{src/twin/masks.py}, \code{src/twin/sam3\_masks.py}, \code{scripts/sam3\_runner.py}]
+\code{MaskSet} with \code{save\_masksets} / \code{load\_masksets} (one compressed \code{.npz} per image plus \code{index.json}, bit-exact) and \code{part\_ious}. The adapter \code{run\_sam3} (or \code{call\_sam3\_runner} and the streaming \code{iter\_sam3\_output} for many images) calls the runner with \code{HF\_HUB\_OFFLINE=1}, so a wrong cache fails instead of downloading; \code{select\_instances}, \code{merge\_instances} and \code{to\_maskset} apply the frozen rules; \code{coverage\_table} refuses dev frames. \code{compare.silhouette\_change\_distance} is the fallback distance. The real run is \code{scripts/sam3\_masks\_run.py}.
+\end{incode}
+
+%---------------------------------------------------------------------
 \subsection{The physics belief and calibration (proposal Step 5) \planned}\label{twin:sec:calib}
 \textbf{What it does.} Fixes everything the twin does not know from first principles, using real demonstrations only, before any RL run:
 \begin{itemize}
@@ -502,6 +545,7 @@ Headless render (T0) & not started & WP 1.1\\
 Laptop scene, physics (T3) & \done & WP 2.3 (placeholder hinge and lid angle until WP 3.2/3.3); $\theta_{\text{snap}}$ (WP 3.4)\\
 Controller (Step 3, M3) & \done & fitted on the demos (WP 6.2): M1, $d=2$, $K=0.2217$ (\code{servoJ}); E4 needs \code{servoL} (O41)\\
 Cameras, masks (T4) & \skel & WP 3.1; intrinsics from the lab (requested); extrinsics from WP 3.3, since no calibration exists\\
+SAM 3 masks (WP 4.3) & \done & S5 failed on the main camera's laptop (25/37), accepted; the WP 3.2 spec fixes how flagged masks enter (O44)\\
 Initialiser (T5) & \skel & WP 3.2 on synthetic renders, then real frames\\
 Calibration (Step 5) & \planned{} (identifiability done) & WP 3.3 (side camera), then $p(\psi)$ on the demos (Step 5.1)\\
 Session with $\Theta$ (T7) & \skel{} (kinematics only) & after T3 and T4\\

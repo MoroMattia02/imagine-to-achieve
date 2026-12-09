@@ -178,7 +178,7 @@ Images of the twin. `TwinRenderer(model, height=192, width=320)` keeps one `mujo
 (the OpenGL context is expensive, so it is reused). `render(data, camera)` checks that the camera
 exists (`mj_name2id`, else `KeyError`), then calls `update_scene` and `render`, and returns a new
 `uint8` array (H, W, 3). It never calls `mj_forward` and never changes `data`: the caller keeps
-the state up to date. `render_masks` is T4 (WP 3.1). Usable as a context manager
+the state up to date. `render_masks` is T4 (WP 3.1); it will return a `twin.masks.MaskSet` with `source="render"` (WP 4.3). Usable as a context manager
 (`with TwinRenderer(...) as r:`).
 
 ### `twin.init_fit`
@@ -233,7 +233,7 @@ with WP 4.1, the features with WP 4.2); nothing calls them yet (WP 5.1).
 
 ### `twin.compare`
 
-`src/twin/compare.py` · implemented (WP 1.3) · [API](reference/twin.compare.md)
+`src/twin/compare.py` · implemented (WP 1.3; the silhouette distance WP 4.3) · [API](reference/twin.compare.md)
 
 Comparison of a rendered and a generated video through change features: Step 4 (eqs. (11)-(12),
 P4) and Step 7.2 (eq. (16)). numpy; it does not know the encoder (V-JEPA 2 comes in WP 4.2).
@@ -244,6 +244,8 @@ P4) and Step 7.2 (eq. (16)). numpy; it does not know the encoder (V-JEPA 2 comes
 | `average_views(per_view)` | mean over cameras, keyed by `PHYSICAL_CAMERAS` names (role names are rejected), summed in a fixed order |
 | `d_tilde(c_x, c_y, window_index)` | eq. (12): mean over the chunk's windows T_k of ‖c_x − c_y‖; a pseudometric, at most 4 (P4) |
 | `grounded_scores(c_w, c_s, window_index)` → (S, κ) | eq. (16): S = min over the twin samples θ of D̃(c_w, c_s[θ]); κ = max D̃ between twin samples (0 for one sample) |
+| `silhouette_change(masks)` | WP 4.3, the Step 4 remark's silhouette fallback for one part: c [T] = 1 − IoU(m_t, m_0) from `bool[T, H, W]` (two empty masks: IoU 1) |
+| `silhouette_change_distance(masks_x, masks_y)` | WP 4.3: per part present in every frame of both sequences, mean over t ≥ 1 of \|c^x_t − c^y_t\|, then the mean over those parts; in [0, 1]. A frame is a mapping part → mask or a `MaskSet` |
 
 `window_index` holds distinct integer positions (masks are rejected); the caller maps chunk k to
 its windows T_k (open: no module owns this mapping yet, G3 in `open_items_and_deviations.md`).
@@ -411,6 +413,66 @@ camera.
 | `Criteria`, `run_lid_geometry(data, split, video=None)` → `LidReport` | every episode: descent, closed-lid gaps, camera onset; statistics per split half; the criterion (descent found in ≥ 35 of 40); `to_json()` |
 | `group_stats(values)`, `circular_stats(x)`, `CIRCULAR_KEYS` | pooled statistics per quantity; directions (the descent yaw) on the circle: mean = atan2(mean sin, mean cos), std = sqrt(−2 ln R), median/min/max unwrapped to the mean ± 180° (WP 6.3 fix, 2 Dec) |
 
+## Masks of the real frames (WP 4.3)
+
+SAM 3 masks of the four tasks' first frames, in the format the renderer's masks will share
+(WP 3.1), so the initialiser (WP 3.2) compares them part by part. Spec:
+`docs/thesis/wp43_sam3_spec.md`; prompts frozen in `configs/sam3_prompts.json`.
+
+### `twin.masks`
+
+`src/twin/masks.py` · implemented (WP 4.3) · [API](reference/twin.masks.md)
+
+The shared mask format. numpy only.
+
+| Name | What it does |
+|---|---|
+| `MaskSet(image_id, camera, height, width, masks, scores, source, flags)` | one image of one camera: part name → `bool[480, 640]` (native size only; a transposed mask is rejected), a score per part in [0, 1] (1.0 for `source="render"`), flags such as `count_mismatch:cup` or `empty:robot`; validated on construction (`MaskFormatError`) |
+| `save_masksets(sets, folder, overwrite=False)` | one compressed `.npz` per image (one array per part) plus `index.json` with the rest; refuses duplicate ids and an existing index |
+| `load_masksets(folder)` → `{image_id: MaskSet}` | bit-exact round trip, in index order; refuses an `.npz` whose parts differ from the index |
+| `mask_iou(a, b)`, `part_ious(a, b)` | IoU of two masks (1.0 when both are empty); per part present in two sets of the same camera, e.g. SAM 3 against rendered |
+
+### `twin.sam3_masks`
+
+`src/twin/sam3_masks.py` · implemented (WP 4.3) · [API](reference/twin.sam3_masks.md)
+
+The adapter around `scripts/sam3_runner.py`, which runs in SAM 3's own environment. Imports no
+torch and no SAM 3; the subprocess uses `/data/moro/envs/sam3/bin/python` (`SAM3_PYTHON`).
+
+| Name | What it does |
+|---|---|
+| `run_sam3(images, prompts, *, env_python, out_dir, ...)` → `Sam3Output` | writes `job.json`, calls the runner (`HF_HOME` set, `HF_HUB_OFFLINE=1`, no `PYTHONPATH`), reads every `Instance` (prompt, score, `bool[H, W]` mask, box) back. Errors: `Sam3RunnerNotFound`, `FileNotFoundError` (an image, before the call), `Sam3CudaUnavailable` (exit 3), `Sam3RunnerFailed` (any other non-zero exit, with stderr), `Sam3OutputError` (missing or malformed files) |
+| `read_sam3_output(out_dir, expected=None)` | reads and checks a runner's `result.json` and `.npz` files |
+| `select_instances(instances, expected_count, min_score, part=...)` | the top `expected_count` with score ≥ `min_score`, ordered left to right by mask centroid (names `cup_0`, `cup_1`, ...); `count_mismatch:<part>` when a different number passes |
+| `merge_instances(instances, min_score, part=...)` | the union of every piece ≥ `min_score` (the robot) and the highest piece score; `empty:<part>` when none passes |
+| `to_maskset(image_id, instances_by_prompt, parts)` | the `MaskSet` of one image under one task and camera's rules from the config |
+| `load_prompt_config(path)`, `PROMPT_CONFIG_PATH` | the frozen config, structure checked (modes, counts, thresholds ≥ the processor floor) |
+| `make_image_id`, `parse_image_id`, `physical_camera` | ids `"<task>/ep<NNN>/<camera key>/f<frame>"`; the other tasks' `d405_rgb` is the physical `d405_0_rgb` (check) |
+| `first_frame_images(root, config, tasks=None, include_dev=False)`, `prompts_for(id, config)` | the first frames `laptop_data/other/g1_first_frames/<task>/ep<NNN>_<camera>.png`, dev set left out; the prompts of an image |
+| `coverage_table(masksets, config)`, `part_is_right(set, part)` | per task, camera and part, the frames whose part matched its rule (no flag); refuses dev frames |
+| `sam3_environment(...)`, `check_environment_report(report, checkpoint_sha256=...)` | S1: the runner's `--check-env` report and its check (SAM 3 imports, CUDA, the commit, the weights under `/data/moro` and not the home folder, the frozen sha256) |
+
+### Running SAM 3
+
+SAM 3 needs Python ≥ 3.12, PyTorch ≥ 2.7 and CUDA, so it has its own environment; nothing of
+it runs in CI or on a CPU. The main suite tests the adapter against a stand-in runner
+(`tests/fixtures/fake_sam3_runner.py`, which reuses the real runner's reader and writer).
+
+- **Environment:** `/data/moro/envs/sam3` (uv venv, Python 3.12.16, torch 2.10.0+cu128,
+  torchvision 0.25.0+cu128), SAM 3 editable from the gitignored clone `external/sam3` at commit
+  `31cb7e62…`. Set up once in WP 4.3 Step 0a (`docs/thesis/progress.md`).
+- **Weights:** `facebook/sam3` (gated; access granted) in the Hugging Face cache under
+  `HF_HOME=/data/moro/cache/huggingface`, which `/data/moro/env.sh` and the shell profile both
+  set; never in the 2 GB home folder. The adapter runs the runner with `HF_HUB_OFFLINE=1`, so a
+  wrong `HF_HOME` fails instead of downloading 3.4 GB.
+- **The runner** (SAM 3 environment only): `scripts/sam3_runner.py --job job.json --out DIR`
+  (masks), or `--check-env` (S1). bf16 autocast with TF32, batch size 1.
+- **From the main environment:** `twin.sam3_masks.run_sam3(...)`, or the WP 4.3 driver
+  `python scripts/sam3_masks_run.py env | s4 | full | overlays | figure --episode N | video`.
+  Outputs go to `laptop_data/other/sam3_masks/` (gitignored).
+- **Privacy:** frames, masks and overlays of the duck, Push-T and cups tasks stay in gitignored
+  folders; the side camera shows people in some laptop episodes too (spec §5).
+
 ## Scripts
 
 | Script | What it does |
@@ -427,4 +489,7 @@ camera.
 | `scripts/twin_replay_demos.py` | WP 2.3, R1 (report only): episodes 4, 14, 24 with their measured joints, then a second run with the forward axis at 192°; PNG frames → `outputs/wp23/replay/` |
 | `scripts/twin_sensitivity.py` | WP 3.4 Part A: the global sweep, the local measure, the identifiability table (R1), the synthetic recovery (R2), wall times (R6) and the C3 digest → `outputs/wp34_62/sensitivity/` (`report.json`, `table.md`, two plots); `--workers`, `--no-recovery` |
 | `scripts/fit_twin_controller.py` | WP 6.2: fits M0–M2 on the fitting half, evaluates on the calibration half, chooses the model, checks C7; `--write-config` writes `configs/twin_controller.json`; R3, R4 (end to end), R5 (residual in the descent and at contact) → `outputs/wp34_62/controller/` |
+| `scripts/sam3_runner.py` | WP 4.3, SAM 3 environment only: text-prompted masks of a job's images (every instance above the floor, `.npz` + `result.json`), or `--check-env` (S1); called by `twin.sam3_masks.run_sam3` |
+| `scripts/sam3_masks_run.py` | WP 4.3 on the real first frames (main environment): `env` (S1), `s4` (determinism), `full` (the full run without the dev set; S5, S6, R1, R3, R5), `overlays` (R2, local only), `figure --episode N`, `video` (R4) → `laptop_data/other/sam3_masks/` |
+| `scripts/sam3_video_smoke.py` | WP 4.3 R4, SAM 3 environment only: the video predictor on a folder of frames with one text prompt on frame 0, propagated forward; masks, times, peak memory and an overlay strip |
 | `scripts/make_book_figures.py` | four figures of the book's FPO chapter, as PDF, into the folder given (CI: `docs/book/figures`) |

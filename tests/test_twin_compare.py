@@ -5,6 +5,8 @@ Acceptance (data_free_roadmap.md, WP 1.3), on random unit vectors: D-tilde is a 
 phi_ref gives D = 0 (P4 c); S <= d(theta) for every twin sample; kappa = 0 when all twin samples
 coincide (Step 7.2). Plus: windows outside the chunk do not matter, and averaging over views
 commutes with eq. (11).
+
+WP 4.3, S7 (wp43_sam3_spec.md §3, at the end of the file): the silhouette fallback distance.
 """
 
 from __future__ import annotations
@@ -13,7 +15,14 @@ import numpy as np
 import pytest
 
 from twin.cameras import PHYSICAL_CAMERAS
-from twin.compare import average_views, change_features, d_tilde, grounded_scores
+from twin.compare import (
+    average_views,
+    change_features,
+    d_tilde,
+    grounded_scores,
+    silhouette_change,
+    silhouette_change_distance,
+)
 
 D = 32  # feature dimension (V-JEPA 2 is larger; the maths does not depend on it)
 TW = 12  # windows in the whole video up to the end of chunk k
@@ -209,3 +218,83 @@ def test_shape_mismatches_are_rejected():
         grounded_scores(x, y, CHUNK)  # c_s must be [K, Tw, d]
     with pytest.raises(ValueError):
         grounded_scores(x, np.empty((0, TW, D)), CHUNK)
+
+
+# --- WP 4.3, S7: the silhouette fallback distance (proposal Step 4 remark; wp43_sam3_spec.md §3) --
+# c_t = 1 - IoU(m_t, m_0) per part; d = mean over t >= 1 of |c^x_t - c^y_t|, averaged over the
+# parts present in every frame of both sequences. S7: 0 for identical sequences; symmetric; in
+# [0, 1]; on a growing rectangle, increases with the growth difference. Break to catch: not using
+# frame 0.
+
+SH, SW = 60, 80  # small masks; the maths does not depend on the size
+
+
+def _growing_rect(T: int, growth: int, r0: int = 20, c0: int = 5, h: int = 10, w0: int = 10):
+    """``bool[T, SH, SW]``: a rectangle whose width grows by ``growth`` pixels per frame."""
+    m = np.zeros((T, SH, SW), dtype=bool)
+    for t in range(T):
+        m[t, r0 : r0 + h, c0 : c0 + w0 + growth * t] = True
+    return m
+
+
+def _seq(**parts: np.ndarray) -> list[dict[str, np.ndarray]]:
+    T = len(next(iter(parts.values())))
+    return [{p: m[t] for p, m in parts.items()} for t in range(T)]
+
+
+def test_silhouette_change_is_measured_from_frame_0():
+    m = _growing_rect(5, growth=2)  # widths 10, 12, 14, 16, 18, each containing frame 0's
+    np.testing.assert_allclose(silhouette_change(m), 1 - 10 / np.array([10, 12, 14, 16, 18]))
+    back = np.concatenate([m, m[:1]])  # grows, then back to frame 0's mask
+    c = silhouette_change(back)
+    assert c[0] == 0.0 and c[-1] == 0.0  # 0 against frame 0; a consecutive change would not be 0
+    assert c[-2] == pytest.approx(1 - 10 / 18)
+
+
+def test_silhouette_distance_is_zero_symmetric_and_bounded():
+    rng = np.random.default_rng(20)
+    for _ in range(20):
+        T = int(rng.integers(2, 8))
+        x = _seq(lid=rng.random((T, SH, SW)) < 0.3, robot=rng.random((T, SH, SW)) < 0.1)
+        y = _seq(lid=rng.random((T, SH, SW)) < 0.3, robot=rng.random((T, SH, SW)) < 0.1)
+        assert silhouette_change_distance(x, x) == 0.0
+        d = silhouette_change_distance(x, y)
+        assert d == silhouette_change_distance(y, x)
+        assert 0.0 <= d <= 1.0
+    still = np.repeat(_growing_rect(1, 0), 4, axis=0)
+    jump = still.copy()
+    jump[1:] = np.roll(still[1:], 40, axis=2)  # disjoint from frame 0 after it
+    assert silhouette_change_distance(_seq(lid=still), _seq(lid=jump)) == 1.0  # the upper bound
+
+
+def test_silhouette_distance_increases_with_the_growth_difference():
+    x = _seq(lid=_growing_rect(8, growth=2))
+    d = [
+        silhouette_change_distance(x, _seq(lid=_growing_rect(8, growth=g))) for g in (2, 3, 4, 6, 8)
+    ]
+    assert d[0] == 0.0
+    assert np.all(np.diff(d) > 0), d
+
+
+def test_silhouette_distance_averages_over_the_parts_present_in_both():
+    a, b = _growing_rect(6, 1), _growing_rect(6, 4)
+    x = _seq(lid=a, robot=a)
+    y = _seq(lid=b, robot=a, base=b)  # base only in y: ignored
+    d_lid = silhouette_change_distance(_seq(lid=a), _seq(lid=b))
+    assert silhouette_change_distance(x, y) == pytest.approx(d_lid / 2)  # robot contributes 0
+    del x[3]["robot"]  # a part missing in one frame is not "present"
+    assert silhouette_change_distance(x, y) == pytest.approx(d_lid)
+    with pytest.raises(ValueError, match="part"):
+        silhouette_change_distance(_seq(lid=a), _seq(base=b))
+
+
+def test_silhouette_distance_rejects_mismatched_sequences():
+    a = _growing_rect(5, 1)
+    with pytest.raises(ValueError, match="length"):
+        silhouette_change_distance(_seq(lid=a), _seq(lid=a[:4]))
+    with pytest.raises(ValueError, match="2 frames"):
+        silhouette_change_distance(_seq(lid=a[:1]), _seq(lid=a[:1]))
+    with pytest.raises(ValueError, match="shape"):
+        silhouette_change_distance(_seq(lid=a), _seq(lid=a[:, :, :40]))
+    with pytest.raises(ValueError, match="bool"):
+        silhouette_change(a.astype(np.uint8))

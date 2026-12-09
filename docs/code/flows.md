@@ -257,6 +257,31 @@ R4 runs `demo_check.track_episode` (the production conversion and IK) and then t
 (`lid_descent.detect_descent`) with the free frames, and replays episodes 4, 14, 24 in the scene
 (`replay_measured_joints`) for the twin's yield.
 
+## SAM 3 masks of the first frames (WP 4.3)
+
+Two environments and one subprocess. The main environment never imports SAM 3 or torch for this;
+the runner imports nothing from the repo:
+
+```mermaid
+flowchart TD
+    cfg["load_prompt_config()<br/>configs/sam3_prompts.json (frozen 4 Dec)"]
+    imgs["first_frame_images(root, cfg)<br/>1,434 first frames, dev set left out"]
+    run["run_sam3(images, prompts)<br/>job.json; HF_HOME, HF_HUB_OFFLINE=1"]
+    runner["scripts/sam3_runner.py (SAM 3 environment)<br/>bf16 autocast; every instance > 0.05 → .npz + result.json"]
+    read["read_sam3_output(out)<br/>Instance(prompt, score, mask, box)"]
+    sel["to_maskset(id, instances, parts)<br/>select_instances / merge_instances; flags"]
+    save["save_masksets(sets, folder)<br/>.npz per image + index.json"]
+    cov["coverage_table(sets, cfg)<br/>S5, R1 (refuses dev frames)"]
+    fit["WP 3.2: part_ious(sam3, rendered)<br/>(rendered MaskSet from WP 3.1)"]
+    cfg --> imgs --> run --> runner --> read --> sel --> save
+    sel --> cov
+    save -.-> fit
+```
+
+`scripts/sam3_masks_run.py` drives it on the real frames (`env`, `s4`, `full`, `overlays`,
+`figure`, `video`). The silhouette distance (`compare.silhouette_change_distance`) works on
+sequences of `MaskSet`s or plain part → mask mappings, with no SAM 3 involved.
+
 ## The FK reference fixture
 
 `make_twin_fk_reference.main()` calls `load_eef_pose_adapter()` and the repo's

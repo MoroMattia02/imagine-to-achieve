@@ -1,5 +1,19 @@
 # WP 4.3 — SAM 3 masks of the real first frames, 4 Dec 2026
 
+## Decisions after Step 0 (8 Dec)
+
+Your answers to the four points raised after Step 0b, and three clarifications fixed before any run. `configs/sam3_prompts.json` (frozen 4 Dec, commit `7cdba7d`) does not change.
+
+- **Robot as one mask: agreed.** Every "robot arm" piece with score ≥ 0.3 is merged into one mask `robot`. On the side camera (`d405_1`) SAM 3 never finds the robot base cylinder, so **WP 3.3 must render only the robot links that SAM 3 sees on that camera** (new open item O42).
+- **No laptop-base prompt: agreed.** `laptop` is stored on both cameras, `lid` on the side camera only; no derived base mask (laptop minus lid). WP 3.2 compares `laptop` with the rendered union of lid and base, and `lid` with the rendered lid (new open item O43).
+- **Five cups on the side camera: agreed.** The fifth is a background cup on the desk behind the table. The cups task's TaskConfig (proposal G1, four tasks) must exclude it. Report only; nothing changes now (V33).
+- **Main-camera laptop threshold 0.05: agreed, kept.** If S5 fails on `d405_0`, it is reported with the numbers; no retuning.
+
+**Clarifications of the spec (fixed 8 Dec, before any run):**
+- **S5** (≥ 90 % of the non-dev laptop frames, on `d405_0` and `d405_1`) checks **robot** (at least one piece ≥ 0.3 after merging) and **laptop** (exactly one instance at the frozen threshold). The lid on the side camera is report only (R5).
+- **Video smoke test:** the frozen side-camera lid prompt, "laptop lid", on episode 4's `d405_1`. That camera shows a person in episode 4, so the overlay strip stays local only (gitignored), never in git, the book or a figure.
+- **`/data/moro/env.sh`** sets `HF_HOME=/data/moro/cache/huggingface` too (where the weights and the token are), the same as the shell profile.
+
 Replaces WP 4.3 in `data_free_roadmap.md` §5 ("SAM 3 smoke test"). Reference plan: the proposal of 27 Oct 2026, Step 2 (initialiser: SAM 3 masks of the first frame, three views; G1 on four tasks), Step 4 remark (silhouette fallback), Step 9 (arm masks). Anything not verified by running it is marked **(check)**. GPU: the lab PC's RTX 4070, 12 GB, about 11 GB free (your desktop session holds the rest).
 
 **Goal.** Masks of the real first frames of all four tasks (laptop, duck, Push-T, cups), in one mask format that WP 3.1's rendered masks will share. Then WP 3.2 can fit the scene the day the calibration arrives, without new code.

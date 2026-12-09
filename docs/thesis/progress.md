@@ -1,8 +1,153 @@
 # Twin progress log
 
-Last updated: 8 Dec 2026 (the lab's answer to the 1 Dec request recorded, docs only; WP 4.3 still waits for your review). Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
+Last updated: 8 Dec 2026 (WP 4.3 done: S5 failed on the main camera's laptop and you accepted it as failed; staged as one commit, not pushed; earlier the same day, the lab's answer to the 1 Dec request, docs only). Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
 
 ## Done
+
+**WP 4.3 (`docs/thesis/wp43_sam3_spec.md`, 4 Dec; replaces WP 4.3 in roadmap §5, now a one-line pointer): SAM 3 masks of the real first frames. Done (8 Dec): S1, S2, S3, S4 (bitwise), S6, S7 pass; S5 failed on the main camera's laptop (25 of 37, needed ≥ 34), accepted as failed by you, no run 2 (O44); R1-R5 reported; 11 deliberate breaks caught, the control not.** Step 0 and the frozen `configs/sam3_prompts.json` are commit `7cdba7d`; the rest is staged as one commit, not pushed. The WP stopped at S5's failure as the rule says and continued after your decision (8 Dec).
+
+**Step 0a, the environment (4 Dec):**
+- **Python 3.12 without root:** none was installed; the existing `uv` (0.13.8) installed CPython 3.12.16 into `/data/moro/uv-python` (`UV_PYTHON_INSTALL_DIR`) and put a symlink `~/.local/bin/python3.12` there, as for 3.11. No new tool.
+- **`/data/moro/envs/sam3`** (uv venv, Python 3.12.16): torch 2.10.0+cu128, torchvision 0.25.0+cu128, triton 3.6.0 from the cu128 index (SAM 3's README asks for exactly these); SAM 3 editable from **`external/sam3`, commit `31cb7e624e4fe95301b1be1d4e809111593d2e45`** (17 Nov 2026), with its declared dependencies (timm 1.0.31, numpy 1.26.4, since SAM 3 requires numpy < 2, huggingface-hub 2.6.0, iopath, ftfy, regex, tqdm); plus three modules SAM 3 imports but does not declare: einops 0.8.2, pycocotools 2.0.11, psutil 7.2.2 (installed one at a time until the image model and the video predictor imported). torch was pinned in every install, so it stayed at 2.10.0.
+- **The main environment is unchanged** (Python 3.11.18, torch 2.10.0+cu128, numpy 2.4.6; `import sam3` fails there; no site-package modified on 4 Dec).
+- **Weights:** `facebook/sam3` (`config.json`, `sam3.pt`, 3,450,062,241 bytes, sha256 `9999e234…c8c9e` equal to its blob name) under `HF_HOME=/data/moro/cache/huggingface`, where the token from 1 Dec is. The first download (Hugging Face's Xet transfer) stalled at 361 MiB ("connection struggling"); plain HTTP (`HF_HUB_DISABLE_XET=1`) ran at about 10 MiB/s. **The stalled partial file `…/blobs/9999…ddac05cb.incomplete` (361 MiB) is still in the cache: my delete was blocked; remove it yourself.** `/data/moro/env.sh` sets `HF_HOME=/data/moro/hf` while the shell profile sets `/data/moro/cache/huggingface`; the runner will pass it explicitly (which one should `env.sh` hold? (check)). Home folder: 434 MB.
+- **Precision:** float32 fails inside the model (a bf16 tensor meets a float32 layer); SAM 3's official example turns TF32 on and runs everything under bf16 autocast, which is what the runner will do (recorded in the config).
+- **Smoke test** (episode 4, main camera, "laptop"): model load 5.3 s, 3.33 GiB of weights; 3.2 s for the first call, then 177-181 ms per image and prompt; peak 5.08 GiB allocated (5.29 GiB reserved) of the RTX 4070's 12 GB. The dev run below: median 0.39 s per image with 3-9 prompts, peak 5.21 GiB (5.76 reserved).
+
+**Step 0b, the dev frames (laptop fitting-half episodes 4, 14, 24; duck, Push-T, cups episodes 0, 1, 2; all three cameras; excluded from every reported number).** Looked at first (contact sheets), then 3-9 candidate prompts per task with every instance above 0.05 kept (the processor's own 0.5 cut lowered). Local, gitignored: `laptop_data/other/sam3_dev/{task}/` (masks `.npz`, instances `.json`, one overlay sheet per image, filtered views `view_*.png`) and `laptop_data/other/sam3_dev/frozen/{task}_{camera}.png` (what the frozen config selects).
+
+**Privacy finding: the side camera shows people.** Laptop episode 4 (a torso) and episode 14 (a seated person, face visible); duck, Push-T and cups: a person in all three dev episodes. The main and wrist cameras showed no one in the dev frames. So a laptop figure is possible only from a frame checked by eye; the book will use a main-camera frame.
+
+1. **Which objects are visible** (frame 0):
+   - **Laptop.** Main camera (`d405_0`): the base's bright cover with its dark frame, the lid nearly edge-on as a thin dark strip along the far edge, the arm (base column) and the gripper with its taped fingers over the lid's edge. Side camera (`d405_1`): the lid's outer face, large and black, with the base visible as a strip under it; the gripper and wrist at the top edge; the robot base cylinder at the bottom left. Wrist camera (`d435`): the taped fingers and the table edge only, **no laptop**.
+   - **Duck.** Main: four duck toys on the left of the table, a wicker basket, the arm; side: three ducks (one cut by the edge), the basket; wrist: the basket's edge and the lab desk, no duck.
+   - **Push-T.** Main and side: the black T-block and a red T outline on the table, the arm and gripper; wrist: the fingers, no block.
+   - **Cups.** Main: four paper cups (three in a row, one in front); side: the same four plus a small cup on the desk behind; wrist: the lab desk with a cup on it, no task cup.
+2. **Prompts that give the right instances:**
+   - **Laptop, side:** "laptop" (0.98, one instance) and "laptop lid" (0.95-0.96, one instance). The lid mask lies inside the laptop mask (at most 3 px outside); laptop minus lid is 4,900-5,800 px (13 %), the visible base. "laptop base" is scattered (0.21-0.50, several pieces, one of them the whole laptop); "laptop screen" and "laptop keyboard" are weak.
+   - **Laptop, main:** only the whole laptop: "laptop" masks it correctly but scores 0.07, 0.11, 0.49 ("open laptop", "laptop computer", "notebook computer" are no better: 0.06-0.61); "laptop screen" masks the base cover; "laptop lid" finds nothing on two of three frames. **Lid and base cannot be separated on the main camera, and the base has no prompt on any camera.**
+   - **Robot:** "robot arm" returns the arm in 1-5 pieces, never as one instance; on the main camera every piece above 0.3 is robot (the column, the wrist with the gripper); on the side camera only the gripper and wrist at the top edge are found, **never the robot base cylinder** (also not with "robot base", "robotic arm", "industrial robot", "robot"); on the wrist camera the taped fingers, with spill onto the background. "gripper" and "robot gripper" find nothing anywhere.
+   - **Duck:** "toy duck" (main 0.88-0.96, side 0.41-0.88) beats "rubber duck" (0.80-0.92 main, 0.26-0.82 side) and "duck". **Push-T:** "black T-shaped block" (main 0.96-0.97, side 0.89-0.91; the block, never the outline) beats "T-shaped block" (side 0.34-0.68). **Cups:** "cup" (main 0.91-0.94, side 0.92-0.97).
+3. **Counts:** laptop 1 and lid 1 (side); laptop 1 (main); robot: a union of pieces (at least one); ducks 4 (main), 3 (side); T-block 1; cups 4 (main), **5 (side: the four plus the desk cup, in all three dev frames)**; wrist camera: 0 for every task object (report only).
+4. **Thresholds** (rule fixed before choosing: halfway between the highest wrong and the lowest right instance on the dev frames, rounded to 0.05; 0.05 when no wrong instance is above the floor; union parts 0.3, the lowest score at which every piece was robot on the main and side cameras of all four tasks; wrist parts: the same part's threshold on the main camera, laptop: side):
+
+   | Task | Camera | Part: prompt, mode, expected, min score (dev evidence: right / highest wrong) |
+   |---|---|---|
+   | laptop | main | robot: "robot arm", union, 0.3 (highest piece below 0.271); laptop: "laptop", 1, **0.05** (0.07-0.49 / none) |
+   | laptop | side | robot: union 0.3 (partial); laptop: "laptop", 1, 0.60 (0.98 / 0.21); lid: "laptop lid", 1, 0.60 (0.95-0.96 / 0.21) |
+   | laptop | wrist | robot: union 0.3; laptop: 0 at 0.60 (report only) |
+   | duck | main / side | robot: union 0.3; duck: "toy duck", 4 at 0.65 (0.88-0.96 / 0.41) / 3 at 0.30 (0.41-0.88 / 0.20) |
+   | Push-T | main / side | robot: union 0.3; t_block: "black T-shaped block", 1 at 0.55 (0.97 / 0.14; 0.89-0.91 / 0.21) |
+   | cups | main / side | robot: union 0.3; cup: "cup", 4 at 0.50 (0.91-0.94 / 0.09) / 5 at 0.50 (0.92-0.97 / 0.12) |
+   | duck, Push-T, cups | wrist | robot: union 0.3; the object: 0 (report only; cups: the desk cup passes, 0.91 and 0.88) |
+
+**Frozen:** `configs/sam3_prompts.json` (4 Dec, with the dev evidence per part, the model, its checksum, the commit and the precision). With these settings no dev frame raises a flag. Frozen in commit `7cdba7d`; unchanged since.
+
+**Your decisions after Step 0 (8 Dec; your "go" for item 3; also at the top of the spec and in `open_items_and_deviations.md`):**
+- **Robot as one mask: agreed.** All "robot arm" pieces ≥ 0.3 merged into `robot`. The side camera never finds the robot base cylinder, so WP 3.3 renders only the links SAM 3 sees there (new O42).
+- **No laptop-base prompt: agreed.** `laptop` on both cameras, `lid` on the side camera only, no derived base. WP 3.2 compares `laptop` with the rendered union of lid and base, `lid` with the rendered lid (new O43).
+- **Five cups on the side camera: agreed.** The fifth is a background cup on the desk behind; the cups task's TaskConfig (proposal G1) must exclude it. Report only (new V33).
+- **Main-camera laptop threshold 0.05: kept.** An S5 failure on `d405_0` is reported with its numbers; no retuning.
+- **Clarifications:** S5 checks robot (at least one piece ≥ 0.3 after merging) and laptop (exactly one instance at the frozen threshold); the side camera's lid is report only (R5). Video smoke test: "laptop lid" on episode 4's `d405_1`; that camera shows a person, so the overlay strip stays local. `/data/moro/env.sh` now sets `HF_HOME=/data/moro/cache/huggingface` (was `/data/moro/hf`, an empty folder), as the shell profile does.
+
+**How the criteria are evaluated (fixed 8 Dec, before the first GPU run; my reading where the spec leaves a detail open):**
+- **Images:** the frames `laptop_data/other/g1_first_frames/{task}/ep{e:03d}_{camera}.png` (640×480 RGB): 1,470, of which 36 are dev frames, so the full run has **1,434** (laptop 111, duck 591, Push-T 441, cups 291). Every prompt of the task and camera in the frozen config, every instance above the processor floor 0.05 kept by the runner; the selection (top-k, union, thresholds) is done afterwards by the adapter, from the config.
+- **S1:** the runner's environment report: `import sam3`, `torch.cuda.is_available()`, the Python, torch, torchvision and SAM 3 versions and the clone's commit; the checkpoint path that `huggingface_hub` resolves must lie under `/data/moro` and not under the home folder (`/home/moro`), and its blob name must equal the frozen sha256.
+- **S4:** 20 non-dev laptop frames, episodes 0, 1, 2, 3, 5, 6, 7, 8, 9, 10 on `d405_0` and `d405_1`, run twice in two separate runner processes (two model loads). Criterion on the stored `MaskSet` parts: every part present in both runs, and every mask bitwise equal, or else IoU ≥ 0.999 for every mask (report which). The raw instances (count, score, mask) are compared and reported too.
+- **S5:** per camera (`d405_0`, `d405_1`) and per part, on the 37 non-dev episodes: robot right = no `empty:robot` flag; laptop right = no `count_mismatch:laptop` flag (exactly one instance ≥ 0.05 on `d405_0`, ≥ 0.6 on `d405_1`). **Each of the four shares ≥ 90 %, i.e. at least 34 of 37.** The share of frames with both right is reported too.
+- **S6:** the peak of `torch.cuda.max_memory_reserved()` in the runner process over the full run ≤ 10 GB (10·10⁹ bytes; allocated reported too). Time per image: wall time from loading the image to the last prompt's masks on the CPU (median, max); model load and total run time reported.
+
+**Tests first (8 Dec), shown failing before any code** (`tests/test_twin_masks.py` S2, `tests/test_twin_sam3_masks.py` S3 with the stand-in runner `tests/fixtures/fake_sam3_runner.py`, S7 at the end of `tests/test_twin_compare.py`):
+```text
+E   ModuleNotFoundError: No module named 'twin.masks'
+E   ModuleNotFoundError: No module named 'twin.masks'
+E   ImportError: cannot import name 'silhouette_change' from 'twin.compare'
+ERROR tests/test_twin_masks.py
+ERROR tests/test_twin_sam3_masks.py
+ERROR tests/test_twin_compare.py
+3 errors in 0.12s
+```
+Then `src/twin/masks.py` (`MaskSet`, `.npz` + `index.json`), `scripts/sam3_runner.py` (SAM 3 environment only), `src/twin/sam3_masks.py` (the adapter) and `compare.silhouette_change` / `silhouette_change_distance`: **74 passed** (S2 19, S3 33, compare 22), later 75 with the streaming reader's test. The driver: `scripts/sam3_masks_run.py` (`env`, `s4`, `full`, `overlays`, `figure`, `video`); the video smoke test `scripts/sam3_video_smoke.py` (R4, below).
+
+**Results on the GPU (8 Dec):**
+
+| # | Result | Verdict |
+|---|---|---|
+| S1 | `import sam3` and CUDA (RTX 4070) in `/data/moro/envs/sam3`: Python 3.12.16, torch 2.10.0+cu128, torchvision 0.25.0+cu128, SAM 3 commit `31cb7e624e4fe95301b1be1d4e809111593d2e45` (clean); `HF_HOME=/data/moro/cache/huggingface`; checkpoint `…/models--facebook--sam3/blobs/9999e234…c8c9e`, the frozen sha256 | **pass** |
+| S2 | 19 tests: round trip bit-exact, `bool[480, 640]` only, transposed mask rejected, rendered and SAM 3 sets compare part by part | **pass** |
+| S3 | 33 tests against the stand-in runner (34 with the streaming reader) | **pass** |
+| S4 | 20 frames (episodes 0-3, 5-10 × `d405_0`, `d405_1`) in two runner processes: all 50 stored parts and all 1,067 raw instances (counts, scores, masks) **bitwise equal**; peak 5.59 GB reserved each | **pass (bitwise)** |
+| S5 | `d405_0`: robot 37/37, **laptop 25/37 (67.6 %)**; `d405_1`: robot 37/37, laptop 37/37; both right: 25/37 on `d405_0`, 37/37 on `d405_1` | **FAIL** (`d405_0` laptop); accepted as failed (you, 8 Dec; O44) |
+| S6 | peak `max_memory_reserved` 7.08 GB (allocated 5.34 GB) ≤ 10 GB; time per image 0.217 s median (0.201-0.492; 2 prompts, 3 on the side camera), model load 5.05 s, 1,434 images in 367 s | **pass** |
+| S7 | 5 tests on synthetic masks | **pass** |
+
+**S5's failure, diagnosed (no rule or threshold changed; sheet local only, `laptop_data/other/sam3_masks/diagnosis/s5_main_laptop_failures.png`, main camera, no person visible):** the 12 failing frames are episodes 0, 1, 5, 15, 20, 28, 29, 30, 31, 32, 34, 37.
+- **10 frames have more than one "laptop" instance ≥ 0.05**: the top-scoring one is the whole laptop (45-52k px, like the 40.5-55.5k px of the 25 right frames), and the extra ones are its pieces, 87-100 % inside it: the edge-on lid strip (7-14k px, episodes 0, 1, 5, 15, 20, 28, 29, 30) or the base (31-40k px, episodes 5, 32, 34). The top score is 0.06-0.51. The selection keeps the top instance, so the stored `laptop` mask of these frames is most likely the whole laptop (by eye on the sheet, check frame by frame), but the count rule (exactly one ≥ 0.05) fails.
+- **2 frames (episodes 31, 37) have no "laptop" instance at all above the floor** (the runner keeps nothing ≤ 0.05).
+- So on this camera 0.05 is both too low (pieces pass) and too high (two laptops are missed). The dev frames (4, 14, 24) had one instance each, at 0.07, 0.11, 0.49, and nothing else above the floor.
+
+**Your decision on S5 (8 Dec; O44): accepted as failed, no run 2.** A new counting rule chosen after seeing these failures and tested on the same frames would be post-hoc tuning. The selection stays as it is: the top instance, with the `count_mismatch:laptop` flag. On record:
+- 10 frames return nested laptop parts (the lid strip or the base, 87-100 % inside the top instance), and the kept top instance looks like the whole laptop (contact sheet, not frame by frame) (check);
+- 2 frames (episodes 31 and 37) have no laptop on `d405_0`;
+- how WP 3.2 treats `count_mismatch` masks and missing main-camera laptops will be fixed in the WP 3.2 spec before its first run.
+
+**Report only (R1-R5):**
+- **R1, right / frames** (rule: mode, expected, threshold; the passing counts and scores are in `laptop_data/other/sam3_masks/full/report.json`):
+  - laptop: main robot 37/37, laptop 25/37; side robot 37/37, laptop 37/37 (0.957-0.984), lid 37/37 (0.93-0.961); wrist robot 36/37, laptop (expected 0) 35/37 (two frames with a laptop instance at 0.63-0.71).
+  - duck: main robot 197/197, duck (4) 190/197 (7 with 3); side robot 197/197, duck (3) 163/197 (28 with 4, 6 with 2); wrist robot 0/197 (nothing ≥ 0.3, as on the dev frames), duck (0) 197/197.
+  - Push-T: main robot 147/147, block 146/147; side robot 147/147, block 147/147; wrist robot 140/147, block (0) 147/147.
+  - cups: main robot 97/97, cup (4) 97/97; **side robot 97/97, cup (5) 47/97: 50 frames have 6 cups ≥ 0.5** (V33); wrist robot 0/97, cup (0) 1/97 (the desk cup in 96).
+  - Robot pieces per frame: 1-7; every union part's highest piece below 0.3 is 0.297-0.299.
+- **What the robot pieces at 0.297-0.299 are (report only, 8 Dec, your question; timeboxed to 15 min, about 10 used; nothing changed).** One local sheet, `laptop_data/other/sam3_masks/diagnosis/robot_pieces_0297_0299.png`. It is local only: the side-camera frames show a person. The scores sit on bf16's grid: 0.2969 and 0.2988 are the two largest bf16 values below 0.3. Pieces in [0.29, 0.30) are spread evenly over the grid values (28-42 each), so "0.297-0.299 everywhere" reflects many pieces near 0.3, not a pile-up at the threshold. Pieces at 0.297-0.299, pooled over the four tasks:
+  - **main camera, 34 pieces in 34 frames:** robot parts (the base joint, a link, the gripper, the wrist); 97 % of them lie more than half inside the kept union (median 97 % inside): sub-pieces of pieces already kept.
+  - **side camera, 38 pieces in 36 frames:** robot parts at the top edge (gripper, wrist); median 99 % inside the kept union; one (Push-T episode 83, 62 % inside) runs along a pole or cable at the top left.
+  - **wrist camera, 7 pieces in 7 frames:** the taped fingers and the gripper (robot), 71-100 % inside the kept union in 5 frames. In 2 frames nothing passed 0.3 (`empty:robot`): Push-T episode 27, whose 0.299 piece is the fingers and gripper, so the robot is missed just below the threshold; and duck episode 158, whose 0.297 piece is a thin strip along the top edge (rows 0-16), not identifiable on the sheet (check).
+  - **Answer:** on the main and side cameras they are robot parts, almost all already covered by the kept pieces, so the threshold costs little there. On the wrist camera (report only) a robot just under 0.3 is lost in at least one frame.
+- **R3:** as S6; 1,434 images, 62 MB of raw instances (every instance > 0.05, about 50 per image).
+- **R5, lid vs base (side camera):** the lid is found in 37/37 frames and lies inside the laptop mask (0 px outside at the median, at most 3 px); laptop minus lid is 3,477-6,158 px (median 5,527), the visible base strip; the lid is 32,765-38,927 px. The main camera has no lid prompt (O43).
+- **R2, overlays (8 Dec, local only, `laptop_data/other/sam3_masks/overlays/`, 93 MB):** one contact sheet per task and camera (12; a quarter-size tile per frame, flagged frames framed in red) and a gallery of the 408 flagged frames at half size (`failures/`). Flagged frames: laptop main 12, side 0, wrist 3; duck main 7, side 34, wrist 197 (robot empty everywhere); Push-T main 1, side 0, wrist 7; cups main 0, side 50, wrist 97. Not copied anywhere: the side camera shows people, and the other tasks' frames stay local (privacy rule). The overlay named in the book, the main camera of laptop episode 6 (robot 0.82, laptop 0.54, no flag), is `laptop_data/other/sam3_masks/figure/laptop_ep006_d405_0_rgb_overlay.png`, checked by eye: no person visible.
+- **R4, the video smoke test (8 Dec; timeboxed to 2 h, about 10 min used):** SAM 3's video predictor (`scripts/sam3_video_smoke.py`, SAM 3's video example settings as is: one GPU, frames on the GPU, no extra autocast) on laptop episode 4's side camera, all 369 frames (decode indices 1490-1858 of `d405_1`'s video, extracted losslessly to PNG), the frozen prompt "laptop lid" on frame 0, propagated forward. **It ran without running out of memory:** model load 56.2 s, session start 4.0 s, prompt 20.1 s, propagation 76.2 s (0.21 s per frame), 156.5 s in all; peak 8.98 GB reserved (8.61 GB allocated) of the 12 GB card (1.7 GB held by the desktop). One object in every frame (reported probability 0.953 throughout). **By eye on the overlay strip (every 10th frame, quarter size; local only, `laptop_data/other/sam3_masks/video/ep004_d405_1_rgb/run/strip.png`, as the side camera shows a person): the lid mask follows the lid as it closes**: the open lid's outer face (frames 0-120), the lid tilting down under the gripper (about 130-220), then the closed lid (from about 250). The mask area falls smoothly from 37,681 px to 21,550 px (frame 219), then settles at about 24,000 px; the largest frame-to-frame change is 691 px. Whether the mask excludes the gripper where it covers the lid cannot be judged at quarter size (check). This supports WP 3.3's plan to read the lid angle per frame from the side camera; no number here is a criterion.
+
+**Deliberate-break checks (8 Dec; scratch script, each break applied, the three test files run, the source restored):**
+
+| Break | Caught by |
+|---|---|
+| 1 a transposed mask accepted | S2 `test_transposed_mask_is_rejected` |
+| 2 selection keeps the lowest scores | S3 `test_selection_keeps_the_top_scores_above_the_threshold` |
+| 3 dev frames counted in coverage | the dedicated `test_coverage_counts_right_frames_and_refuses_dev_frames` |
+| 4 naming not sorted left to right | S3 `test_kept_instances_are_ordered_left_to_right…`, `test_to_maskset_…` (**not caught at first**: in both tests the score order happened to be the left-to-right order; the tests now use scores in another order, then caught) |
+| 5 runner exit code ignored | S3 `test_runner_failures_raise_clear_errors` (no CUDA; exit 1 after valid output) |
+| 6 `HF_HOME` under the home folder (the real S1 run with `--hf-home /home/moro/.cache/hf_wp43_break`) | S1: FAIL "hf_home … is under the home folder /home/moro; checkpoint_path is not set"; offline, so nothing was downloaded and the folder was not created |
+| 7 silhouette change not from frame 0 (consecutive frames) | S7 `test_silhouette_change_is_measured_from_frame_0`, `…_bounded` |
+| 8 a round trip that drops a part | S2 (three round-trip tests) |
+| 9 `count_mismatch` only when too many pass | S3 (two tests) |
+| 10 the runner may download (`HF_HUB_OFFLINE` not set) | S3 `test_run_makes_the_right_call…` |
+| 11 S1's home check removed | S1's unit test (**not caught at first**: the "not under /data/moro" check still failed the path and the test's pattern "home" matched the path itself; the pattern is now the message "under the home folder", then caught) |
+| control: IoU by logical sums (same behaviour) | **not caught** (74 passed), as it should be |
+
+**A note on the full run's driver (8 Dec).** The SAM 3 run itself ran once (runner exit 0, `result.json` written at 20:03). The driver then started reading every instance into memory (about 50 masks of 0.3 MB per image, some 23 GB for 1,434 images; 17 GB free), so I stopped it before swapping. The adapter now separates the call (`call_sam3_runner`) from a streaming reader (`iter_sam3_output`), and the masks and report were rebuilt from the same raw files (`full --reuse`). No SAM 3 rerun; nothing in the config changed.
+
+**Docs (8 Dec):**
+- Book chapter 04: a new subsection "Masks of the real first frames (WP 4.3)": the format, the environment, what SAM 3 separates, the results table with S5's failure and your decision, the other tasks in numbers, the silhouette fallback, and privacy. No lab image (your decision): it names the local overlay's path instead. The inventory's model-weights row and the status table are updated.
+- `docs/code/`: sections for `twin.masks` and `twin.sam3_masks`, the silhouette functions in `twin.compare`, "Running SAM 3", the three scripts, types, a call flow, layout, testing; two API pages; `make_code_deps.py` run.
+- `open_items_and_deviations.md`: O12 resolved; O42, O43, O44, V33; the WP 4.3 table.
+- The spec: your decisions after Step 0 at the top.
+
+**Checks (8 Dec, after the docs):**
+```text
+$ python -m pytest tests/test_twin_*.py -q
+419 passed in 89.78s (0:01:29)
+$ python scripts/make_code_deps.py --check
+docs/code/deps.md is up to date
+$ python -m pytest tests/test_docs.py -q
+24 passed in 0.25s
+$ mkdocs build --strict
+INFO    -  Documentation built in 2.40 seconds          (exit 0)
+$ make -C docs/book                                     (TinyTeX; exit 0)
+Overfull \hbox (3.86995pt too wide) in paragraph at lines 6--6   (figures/04_mujoco.tex, also at HEAD)
+Output written on main.pdf (89 pages, 673690 bytes).
+```
+No undefined reference, no overfull vbox.
 
 **The lab's answer to the 1 Dec request (not a WP; docs only, no code changed). Recorded 8 Dec.** Sources: a PDF from Yuheng Qiao (5 Dec) and a message from Sichao (8 Dec), as you passed them on; anything not yet confirmed is marked (check). Per request: `data_inventory.md` §4. Items: `open_items_and_deviations.md`.
 
@@ -758,47 +903,17 @@ Acceptance (1 mm / 0.1 deg): met by a wide margin; the solver tolerance is 1e-6.
 
 ## In progress
 
-**WP 4.3 (`docs/thesis/wp43_sam3_spec.md`, 4 Dec; replaces WP 4.3 in roadmap §5, now a one-line pointer): SAM 3 masks of the real first frames. Step 0a and Step 0b done; `configs/sam3_prompts.json` frozen; stopped for your review before the tests and the full run.** WP 3.4 + 6.2 is commit `c40a55b` (pushed).
-
-**Step 0a, the environment (4 Dec):**
-- **Python 3.12 without root:** none was installed; the existing `uv` (0.13.8) installed CPython 3.12.16 into `/data/moro/uv-python` (`UV_PYTHON_INSTALL_DIR`) and put a symlink `~/.local/bin/python3.12` there, as for 3.11. No new tool.
-- **`/data/moro/envs/sam3`** (uv venv, Python 3.12.16): torch 2.10.0+cu128, torchvision 0.25.0+cu128, triton 3.6.0 from the cu128 index (SAM 3's README asks for exactly these); SAM 3 editable from **`external/sam3`, commit `31cb7e624e4fe95301b1be1d4e809111593d2e45`** (17 Nov 2026), with its declared dependencies (timm 1.0.31, numpy 1.26.4, since SAM 3 requires numpy < 2, huggingface-hub 2.6.0, iopath, ftfy, regex, tqdm); plus three modules SAM 3 imports but does not declare: einops 0.8.2, pycocotools 2.0.11, psutil 7.2.2 (installed one at a time until the image model and the video predictor imported). torch was pinned in every install, so it stayed at 2.10.0.
-- **The main environment is unchanged** (Python 3.11.18, torch 2.10.0+cu128, numpy 2.4.6; `import sam3` fails there; no site-package modified on 4 Dec).
-- **Weights:** `facebook/sam3` (`config.json`, `sam3.pt`, 3,450,062,241 bytes, sha256 `9999e234…c8c9e` equal to its blob name) under `HF_HOME=/data/moro/cache/huggingface`, where the token from 1 Dec is. The first download (Hugging Face's Xet transfer) stalled at 361 MiB ("connection struggling"); plain HTTP (`HF_HUB_DISABLE_XET=1`) ran at about 10 MiB/s. **The stalled partial file `…/blobs/9999…ddac05cb.incomplete` (361 MiB) is still in the cache: my delete was blocked; remove it yourself.** `/data/moro/env.sh` sets `HF_HOME=/data/moro/hf` while the shell profile sets `/data/moro/cache/huggingface`; the runner will pass it explicitly (which one should `env.sh` hold? (check)). Home folder: 434 MB.
-- **Precision:** float32 fails inside the model (a bf16 tensor meets a float32 layer); SAM 3's official example turns TF32 on and runs everything under bf16 autocast, which is what the runner will do (recorded in the config).
-- **Smoke test** (episode 4, main camera, "laptop"): model load 5.3 s, 3.33 GiB of weights; 3.2 s for the first call, then 177-181 ms per image and prompt; peak 5.08 GiB allocated (5.29 GiB reserved) of the RTX 4070's 12 GB. The dev run below: median 0.39 s per image with 3-9 prompts, peak 5.21 GiB (5.76 reserved).
-
-**Step 0b, the dev frames (laptop fitting-half episodes 4, 14, 24; duck, Push-T, cups episodes 0, 1, 2; all three cameras; excluded from every reported number).** Looked at first (contact sheets), then 3-9 candidate prompts per task with every instance above 0.05 kept (the processor's own 0.5 cut lowered). Local, gitignored: `laptop_data/other/sam3_dev/{task}/` (masks `.npz`, instances `.json`, one overlay sheet per image, filtered views `view_*.png`) and `laptop_data/other/sam3_dev/frozen/{task}_{camera}.png` (what the frozen config selects).
-
-**Privacy finding: the side camera shows people.** Laptop episode 4 (a torso) and episode 14 (a seated person, face visible); duck, Push-T and cups: a person in all three dev episodes. The main and wrist cameras showed no one in the dev frames. So a laptop figure is possible only from a frame checked by eye; the book will use a main-camera frame.
-
-1. **Which objects are visible** (frame 0):
-   - **Laptop.** Main camera (`d405_0`): the base's bright cover with its dark frame, the lid nearly edge-on as a thin dark strip along the far edge, the arm (base column) and the gripper with its taped fingers over the lid's edge. Side camera (`d405_1`): the lid's outer face, large and black, with the base visible as a strip under it; the gripper and wrist at the top edge; the robot base cylinder at the bottom left. Wrist camera (`d435`): the taped fingers and the table edge only, **no laptop**.
-   - **Duck.** Main: four duck toys on the left of the table, a wicker basket, the arm; side: three ducks (one cut by the edge), the basket; wrist: the basket's edge and the lab desk, no duck.
-   - **Push-T.** Main and side: the black T-block and a red T outline on the table, the arm and gripper; wrist: the fingers, no block.
-   - **Cups.** Main: four paper cups (three in a row, one in front); side: the same four plus a small cup on the desk behind; wrist: the lab desk with a cup on it, no task cup.
-2. **Prompts that give the right instances:**
-   - **Laptop, side:** "laptop" (0.98, one instance) and "laptop lid" (0.95-0.96, one instance). The lid mask lies inside the laptop mask (at most 3 px outside); laptop minus lid is 4,900-5,800 px (13 %), the visible base. "laptop base" is scattered (0.21-0.50, several pieces, one of them the whole laptop); "laptop screen" and "laptop keyboard" are weak.
-   - **Laptop, main:** only the whole laptop: "laptop" masks it correctly but scores 0.07, 0.11, 0.49 ("open laptop", "laptop computer", "notebook computer" are no better: 0.06-0.61); "laptop screen" masks the base cover; "laptop lid" finds nothing on two of three frames. **Lid and base cannot be separated on the main camera, and the base has no prompt on any camera.**
-   - **Robot:** "robot arm" returns the arm in 1-5 pieces, never as one instance; on the main camera every piece above 0.3 is robot (the column, the wrist with the gripper); on the side camera only the gripper and wrist at the top edge are found, **never the robot base cylinder** (also not with "robot base", "robotic arm", "industrial robot", "robot"); on the wrist camera the taped fingers, with spill onto the background. "gripper" and "robot gripper" find nothing anywhere.
-   - **Duck:** "toy duck" (main 0.88-0.96, side 0.41-0.88) beats "rubber duck" (0.80-0.92 main, 0.26-0.82 side) and "duck". **Push-T:** "black T-shaped block" (main 0.96-0.97, side 0.89-0.91; the block, never the outline) beats "T-shaped block" (side 0.34-0.68). **Cups:** "cup" (main 0.91-0.94, side 0.92-0.97).
-3. **Counts:** laptop 1 and lid 1 (side); laptop 1 (main); robot: a union of pieces (at least one); ducks 4 (main), 3 (side); T-block 1; cups 4 (main), **5 (side: the four plus the desk cup, in all three dev frames)**; wrist camera: 0 for every task object (report only).
-4. **Thresholds** (rule fixed before choosing: halfway between the highest wrong and the lowest right instance on the dev frames, rounded to 0.05; 0.05 when no wrong instance is above the floor; union parts 0.3, the lowest score at which every piece was robot on the main and side cameras of all four tasks; wrist parts: the same part's threshold on the main camera, laptop: side):
-
-   | Task | Camera | Part: prompt, mode, expected, min score (dev evidence: right / highest wrong) |
-   |---|---|---|
-   | laptop | main | robot: "robot arm", union, 0.3 (highest piece below 0.271); laptop: "laptop", 1, **0.05** (0.07-0.49 / none) |
-   | laptop | side | robot: union 0.3 (partial); laptop: "laptop", 1, 0.60 (0.98 / 0.21); lid: "laptop lid", 1, 0.60 (0.95-0.96 / 0.21) |
-   | laptop | wrist | robot: union 0.3; laptop: 0 at 0.60 (report only) |
-   | duck | main / side | robot: union 0.3; duck: "toy duck", 4 at 0.65 (0.88-0.96 / 0.41) / 3 at 0.30 (0.41-0.88 / 0.20) |
-   | Push-T | main / side | robot: union 0.3; t_block: "black T-shaped block", 1 at 0.55 (0.97 / 0.14; 0.89-0.91 / 0.21) |
-   | cups | main / side | robot: union 0.3; cup: "cup", 4 at 0.50 (0.91-0.94 / 0.09) / 5 at 0.50 (0.92-0.97 / 0.12) |
-   | duck, Push-T, cups | wrist | robot: union 0.3; the object: 0 (report only; cups: the desk cup passes, 0.91 and 0.88) |
-
-**Frozen:** `configs/sam3_prompts.json` (4 Dec, with the dev evidence per part, the model, its checksum, the commit and the precision). With these settings no dev frame raises a flag. **Waiting for your "go"** on the points listed in the chat (the robot as a union, the base, the fifth cup, the main camera's 0.05).
+Nothing.
 
 ## Open problems
 
+- **WP 4.3 (8 Dec, done), open problems:**
+  - **S5 failed on the main camera's laptop** (25 of 37), accepted as failed (O44): nested laptop parts pass the frozen 0.05 in 10 frames (the kept top instance looks like the whole laptop, check), and 2 frames (episodes 31, 37) have no laptop. **The WP 3.2 spec must fix, before its first run, how the initialiser treats `count_mismatch` masks and missing main-camera laptops.**
+  - **For WP 3.2 and 3.3:** compare `laptop` with the rendered union of lid and base, `lid` with the rendered lid (O43); render only the robot links SAM 3 sees on the side camera (O42); the cups TaskConfig excludes the desk cup (V33).
+  - **The wrist camera's robot** is missed just under 0.3 in at least one frame (Push-T episode 27; report only).
+  - **The video mask under the gripper** cannot be judged at the strip's quarter size (check, WP 3.3).
+  - **Report only, noted:** the side camera finds 6 cups ≥ 0.5 in 50 of 97 cups frames (5 expected, V33); the wrist camera finds a laptop at 0.63-0.71 in 2 laptop frames (0 expected); robot pieces sit right at 0.3 (the highest below is 0.297-0.299 everywhere).
+  - **Assumed, not verified:** the other tasks' `d405_rgb` is the same physical camera as the laptop's `d405_0_rgb` (check).
 - **Lab answer (8 Dec), open problems** (details in `open_items_and_deviations.md`):
   - **Which checkpoint is missing** (O24): the PDF reports the policy at iter 500 as available and Ctrl-World as lost. Sichao's message says the Cosmos checkpoint was not saved. Asked (check).
   - **Ctrl-World may be retrained:** the audited model would then not be AWYI's (new deviation, pending). Asked for the original recipe, its config and its episode list. It also decides O23 and O30 for the retrained model.
@@ -897,11 +1012,16 @@ Acceptance (1 mm / 0.1 deg): met by a wide margin; the solver tolerance is 1e-6.
 
 ## Exact next step
 
+**After WP 4.3 (8 Dec):**
+1. You: review the staged changes and commit them (message in the chat); push. `/data/moro/env.sh` (outside the repo) now sets `HF_HOME=/data/moro/cache/huggingface`.
+2. Next WP (CPU): **WP 3.1** (cameras; `render_masks` returns a `MaskSet` with `source="render"`), then **WP 3.2**, whose spec must fix before its first run how `count_mismatch` masks and missing main-camera laptops are treated (O44), with O43's comparison rules and V33's desk cup; then **WP 3.3** with O42 (only the links SAM 3 sees on the side camera) and the video predictor for the lid per frame (R4).
+3. Unchanged: the lab follow-ups (below).
+
 **After the lab's answer (8 Dec):**
 1. You: review the staged docs changes and commit them (message in the chat); push.
 2. Lab (follow-ups in `data_inventory.md` §4.2): which checkpoint is missing; the Ctrl-World recipe, config and episode list if it is retrained; the transfer of F1, F3, F5, F6; the intrinsics; which D405 serial is mounted where; whether the raw `.pkl` names hold step times (the frame period); the deployed `servoL` settings (O41).
 3. On arrival of files: put them in `laptop_data/`, run `python scripts/inspect_laptop_data.py` (F2 will print DIFFERS, O39), then V3, V23, O20, O22, O30 and WP 4.1 (with a retrained Ctrl-World only after the deviation is settled).
-4. Unchanged: WP 4.3 waits for your "go" (In progress).
+4. ~~Unchanged: WP 4.3 waits for your "go" (In progress).~~ Given on 8 Dec; WP 4.3 done (Done).
 
 **After WP 3.4 + 6.2 (4 Dec):**
 1. ~~You: review the staged changes and commit them; push.~~ Done: `c40a55b`, pushed.

@@ -21,13 +21,15 @@ imagine-to-achieve/
 │   │   ├── gripper.py           ●    Robotiq 2F-85 baked closed from Menagerie (WP 2.3)
 │   │   ├── init_fit.py          ◐    per-episode fit and cache (T5)
 │   │   ├── session.py           ◐    per-environment twin session (kinematics, controller, scene)
-│   │   ├── compare.py           ●    change features, D-tilde, S and kappa (WP 1.3)
+│   │   ├── compare.py           ●    change features, D-tilde, S and kappa (WP 1.3); silhouette distance (WP 4.3)
 │   │   ├── verdict.py           ●    chunk-0 verdicts and the probe weight (WP 1.4)
 │   │   ├── conformal.py         ●    conformal threshold, divergence chunk, g, calibration (WP 1.5)
 │   │   ├── probes.py            ●    chunk-0 probes, null action, admissibility (WP 2.2)
 │   │   ├── demo_data.py         ●    loads and checks the lab's laptop dataset (WP 6.1)
 │   │   ├── demo_check.py        ●    T2 demo check: 10-D round trip, tracking, lag (WP 6.1)
 │   │   ├── lid_descent.py       ●    laptop placement from the descent onto the lid (WP 6.3)
+│   │   ├── masks.py             ●    the shared mask format MaskSet, .npz + index.json (WP 4.3)
+│   │   ├── sam3_masks.py        ●    SAM 3 adapter: runner subprocess, selection, coverage (WP 4.3)
 │   │   └── assets/                   ur5.xml and robotiq_2f85_closed.xml (generated, committed);
 │   │                                 robotiq_2f85/ (Menagerie copy, BSD-2, unchanged)
 │   └── rlinf_modified/algorithms/
@@ -46,13 +48,16 @@ imagine-to-achieve/
 │   ├── twin_scripted_close.py        WP 2.3 scripted close, R2, R3 -> outputs/wp23/
 │   ├── twin_sensitivity.py           WP 3.4 Part A (R1, R2, R6) -> outputs/wp34_62/sensitivity/
 │   ├── fit_twin_controller.py        WP 6.2 fit, R3-R5 -> configs/twin_controller.json, outputs/wp34_62/
-│   └── twin_replay_demos.py          WP 2.3 R1 replays -> outputs/wp23/replay/
+│   ├── twin_replay_demos.py          WP 2.3 R1 replays -> outputs/wp23/replay/
+│   ├── sam3_runner.py                WP 4.3 SAM 3 runner (SAM 3 environment only)
+│   ├── sam3_video_smoke.py           WP 4.3 R4 video smoke test (SAM 3 environment only)
+│   └── sam3_masks_run.py             WP 4.3 S1, S4, full run, overlays -> laptop_data/other/sam3_masks/
 ├── tests/
 │   ├── conftest.py                   sets MUJOCO_GL=egl on Linux
-│   ├── test_twin_*.py                19 files, 361 tests
+│   ├── test_twin_*.py                21 files, 419 tests
 │   ├── test_trust_weighting.py       37 tests
 │   ├── test_docs.py                  drift tests for these pages and the book skeleton
-│   └── fixtures/twin_fk_reference_ur5.json
+│   └── fixtures/                     twin_fk_reference_ur5.json; fake_sam3_runner.py (WP 4.3)
 ├── third_party/rlinf_runtime/rlinf/  vendored runtime: read, never edited
 │   ├── envs/world_model/eef_pose_adapter.py            conversions reused by the twin
 │   ├── envs/world_model/world_model_ctrl_world_env.py  Ctrl-World env (hook points)

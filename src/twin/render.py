@@ -38,7 +38,12 @@ class TwinRenderer:
         return self._renderer.render()
 
     def render_masks(self, data, camera: str) -> dict[str, np.ndarray]:
-        """Boolean masks per body group (robot, lid, base) for silhouette fitting (T4/T5)."""
+        """Boolean masks per body group (robot, lid, base) for silhouette fitting (T4/T5).
+
+        WP 3.1 will return a ``twin.masks.MaskSet`` with ``source="render"`` (WP 4.3's shared
+        format, native 480x640, score 1.0 per part), so WP 3.2 compares it with SAM 3's masks
+        part by part (``twin.masks.part_ious``).
+        """
         raise NotImplementedError("T4")
 
     def close(self) -> None:

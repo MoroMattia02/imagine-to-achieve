@@ -12,11 +12,16 @@ feature arrays and does not know the encoder (V-JEPA 2 comes in WP 4.2):
 
 Since every per-view ``||c_t|| <= 2`` and averaging cannot increase a norm bound, D <= 4 (P4 (b)),
 so the scores ``Q = -D`` of eq. (13) lie in [-4, 0] (Lemma 5).
+
+The silhouette fallback (Step 4 remark; WP 4.3, ``wp43_sam3_spec.md`` §3), on masks instead of
+features, with the same "change since frame 0" structure: per part, ``c_t = 1 - IoU(m_t, m_0)``
+(``silhouette_change``) and ``d = mean_{t >= 1} |c^x_t - c^y_t|``, averaged over the parts present
+in every frame of both sequences (``silhouette_change_distance``). d lies in [0, 1].
 """
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 
 import numpy as np
 
@@ -112,3 +117,55 @@ def grounded_scores(
         default=0.0,
     )
     return S, kappa
+
+
+def silhouette_change(masks: np.ndarray) -> np.ndarray:
+    """Change of one part's mask since frame 0: ``c [T] = 1 - IoU(m_t, m_0)`` (WP 4.3, spec §3).
+
+    ``masks``: ``bool[T, H, W]``, frame 0 first. ``c_0 = 0``; ``c_t`` is in [0, 1]; two empty masks
+    have IoU 1 (no change).
+    """
+    m = np.asarray(masks)
+    if m.dtype != np.bool_ or m.ndim != 3 or m.shape[0] == 0:
+        raise ValueError(f"need a non-empty bool [T, H, W] array, got {m.dtype} {m.shape}")
+    ref = m[0].reshape(-1)
+    flat = m.reshape(m.shape[0], -1)
+    inter = np.count_nonzero(flat & ref, axis=1)
+    union = np.count_nonzero(flat | ref, axis=1)
+    iou = np.where(union == 0, 1.0, inter / np.maximum(union, 1))
+    return 1.0 - iou
+
+
+def _part_frames(seq: Sequence, part: str) -> np.ndarray:
+    return np.stack([np.asarray(getattr(f, "masks", f)[part]) for f in seq])
+
+
+def silhouette_change_distance(masks_x: Sequence, masks_y: Sequence) -> float:
+    """Silhouette fallback distance of two mask sequences (proposal Step 4 remark; WP 4.3 S7).
+
+    ``masks_x``, ``masks_y``: ``T >= 2`` frames each, frame 0 first; a frame is a mapping
+    part -> ``bool[H, W]`` (or a ``twin.masks.MaskSet``). Per part present in every frame of both
+    sequences, ``d_part = mean_{t=1..T-1} |c^x_t - c^y_t|`` with ``c = silhouette_change``; the
+    result is the mean of ``d_part`` over those parts, in [0, 1]. Frame 0 is left out of the mean
+    because its change is 0 by construction, like the reference clip of D-tilde (an interpretation
+    of the spec's ``mean_t``). Symmetric, and 0 for identical sequences.
+    """
+    if len(masks_x) != len(masks_y):
+        raise ValueError(f"sequences differ in length: {len(masks_x)} vs {len(masks_y)}")
+    if len(masks_x) < 2:
+        raise ValueError("need at least 2 frames (frame 0 and one later frame)")
+
+    def present(seq: Sequence) -> set[str]:
+        parts = [set(getattr(f, "masks", f)) for f in seq]
+        return set.intersection(*parts)
+
+    parts = sorted(present(masks_x) & present(masks_y))
+    if not parts:
+        raise ValueError("no part is present in every frame of both sequences")
+    d = []
+    for part in parts:
+        mx, my = _part_frames(masks_x, part), _part_frames(masks_y, part)
+        if mx.shape != my.shape:
+            raise ValueError(f"part {part!r}: mask shapes differ, {mx.shape} vs {my.shape}")
+        d.append(float(np.mean(np.abs(silhouette_change(mx)[1:] - silhouette_change(my)[1:]))))
+    return float(np.mean(d))
