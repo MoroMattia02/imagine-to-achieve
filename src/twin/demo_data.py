@@ -360,8 +360,32 @@ class FfmpegVideo:
         cmd = ["ffmpeg", "-nostdin", "-v", "error", *self._decoder_args(), "-i", str(path)]
         cmd += ["-vf", f"crop={w}:{h}:{x0}:{y0},format=gray", "-vsync", "0"]
         cmd += ["-f", "rawvideo", "-pix_fmt", "gray", "-"]
+        yield from self._stream(path, cmd, (h, w))
+
+    def iter_rgb(self, path: Path, first: int, count: int) -> Iterator[np.ndarray]:
+        """Frames ``first`` .. ``first + count - 1`` (decode indices) as uint8 RGB ``(H, W, 3)``.
+
+        Selected by decode index, as ``read_frame`` does, in one ffmpeg process. Raises if the
+        file holds fewer frames.
+        """
+        info = self.probe(path)
+        shape = (int(info["height"]), int(info["width"]), 3)
+        cmd = ["ffmpeg", "-nostdin", "-v", "error", *self._decoder_args(), "-i", str(path)]
+        cmd += ["-vf", f"select='between(n\\,{int(first)}\\,{int(first) + int(count) - 1})'"]
+        cmd += ["-vsync", "0", "-frames:v", str(int(count))]
+        cmd += ["-f", "rawvideo", "-pix_fmt", "rgb24", "-"]
+        n = 0
+        for frame in self._stream(path, cmd, shape):
+            n += 1
+            yield frame
+        if n != count:
+            raise RuntimeError(f"{path}: {n} of {count} frames from {first} decoded")
+
+    @staticmethod
+    def _stream(path: Path, cmd: list[str], shape: tuple[int, ...]) -> Iterator[np.ndarray]:
+        """The uint8 frames of ``shape`` an ffmpeg command writes to its stdout, one at a time."""
         proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-        size = w * h
+        size = int(np.prod(shape))
         finished = False
         try:
             while True:
@@ -370,7 +394,7 @@ class FfmpegVideo:
                     break
                 if len(buf) != size:
                     raise RuntimeError(f"{path}: truncated frame ({len(buf)} of {size} bytes)")
-                yield np.frombuffer(buf, np.uint8).reshape(h, w)
+                yield np.frombuffer(buf, np.uint8).reshape(shape)
             finished = True
         finally:
             proc.stdout.close()

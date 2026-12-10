@@ -87,6 +87,7 @@ nav:
   - Call flows: flows.md
   - Data types: types.md
   - Testing: testing.md
+  - Videos and the viewer: visualise.md
   - API reference:
       - twin.actions: reference/twin.actions.md
       - twin.cameras: reference/twin.cameras.md
@@ -102,6 +103,7 @@ nav:
       - twin.masks: reference/twin.masks.md
       - twin.probes: reference/twin.probes.md
       - twin.render: reference/twin.render.md
+      - twin.replay: reference/twin.replay.md
       - twin.repo_import: reference/twin.repo_import.md
       - twin.robot: reference/twin.robot.md
       - twin.sam3_masks: reference/twin.sam3_masks.md

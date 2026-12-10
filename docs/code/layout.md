@@ -16,6 +16,7 @@ imagine-to-achieve/
 │   │   ├── render.py            ●    off-screen rendering: RGB, visible-part masks (WP 3.1)
 │   │   ├── cameras.py           ●    the three physical cameras, MJCF cameras, projection (WP 3.1)
 │   │   ├── ur5_meshes.py        ●    UR5 visual meshes on the DH bodies (WP 3.1)
+│   │   ├── replay.py            ●    replays of demos for the videos and the viewer
 │   │   ├── scene.py             ●    laptop scene, physics, prior, scripted close (T3, WP 2.3); θ_snap
 │   │   ├── controller.py        ●    controller model: delay + first-order lag, its fit (WP 3.4 + 6.2)
 │   │   ├── sensitivity.py       ●    sensitivity of the twin to ψ, identifiability table (WP 3.4)
@@ -40,7 +41,8 @@ imagine-to-achieve/
 ├── scripts/
 │   ├── make_twin_ur5_mjcf.py         writes src/twin/assets/ur5.xml
 │   ├── make_twin_fk_reference.py     writes the FK test fixture
-│   ├── twin_view.py                  interactive MuJoCo viewer
+│   ├── twin_view.py                  interactive MuJoCo viewer (the arm; the laptop scene's replays)
+│   ├── twin_make_videos.py           videos of the twin next to the real camera -> outputs/videos/
 │   ├── make_code_deps.py             writes the generated part of docs/code/deps.md
 │   ├── make_book_figures.py          regenerates four figures of the book (fpo_from_zero)
 │   ├── inspect_laptop_data.py        prints the data inventory's facts (read-only)
@@ -56,7 +58,7 @@ imagine-to-achieve/
 │   └── sam3_masks_run.py             WP 4.3 S1, S4, full run, overlays -> laptop_data/other/sam3_masks/
 ├── tests/
 │   ├── conftest.py                   sets MUJOCO_GL=egl on Linux
-│   ├── test_twin_*.py                23 files, 448 tests
+│   ├── test_twin_*.py                24 files, 466 tests
 │   ├── test_trust_weighting.py       37 tests
 │   ├── test_docs.py                  drift tests for these pages and the book skeleton
 │   └── fixtures/                     twin_fk_reference_ur5.json; fake_sam3_runner.py (WP 4.3)

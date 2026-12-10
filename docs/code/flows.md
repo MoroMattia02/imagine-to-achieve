@@ -99,6 +99,17 @@ flowchart LR
     dc --> pl
 ```
 
+**(d) The laptop scene's replays.** Built once from a demo; the videos and the viewer set the same
+stored states.
+
+```mermaid
+flowchart LR
+    br["replay.build_replay(data, episode, drive)<br/>lab PC: simulates once"] --> sr["SceneReplay<br/>qpos per frame"]
+    sr --> sv["save_replay: ep004_replay.npz"] --> ld["load_replay<br/>refuses other configs or MuJoCo"]
+    sr --> mv["twin_make_videos.write_videos<br/>show_frame, TwinRenderer, ffmpeg"]
+    ld --> ps["twin_view.play_scene<br/>show_frame, passive viewer"]
+```
+
 !!! note "Passive viewer"
     `mujoco.viewer.launch_passive(model, data)` opens a window that *shows* `data` but does not
     step the simulation itself. The script sets `qpos` to the next frame of the path, calls

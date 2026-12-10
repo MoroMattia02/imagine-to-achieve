@@ -1,8 +1,57 @@
 # Twin progress log
 
-Last updated: 10 Dec 2026 (O46 done: the gripper's meshes are fixed and a visual-only tape placeholder added, staged, not committed; WP 3.1 is `9011105`, pushed). Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
+Last updated: 10 Dec 2026 (O46, the gripper's meshes, and the videos and GUI viewer of the laptop scene: both done, two commits prepared; WP 3.1 is `9011105`, pushed). Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
 
 ## Done
+
+**Videos and a GUI viewer for the laptop scene (10 Dec; not a roadmap WP; part 2 of the O46 session). Report-only tools for the midterm; no result depends on them.** `scripts/twin_make_videos.py` (lab PC, off-screen), `scripts/twin_view.py --scene laptop`, the shared `twin.replay`, and the guide `docs/code/visualise.md`. No new dependency.
+
+**What was built:**
+- **A replay is the scene's full `qpos` per frame** (`twin.replay.SceneReplay`). The videos and the viewer set the same stored states and simulate nothing, so they show the same thing.
+- **The replay file refuses to play** when the scene config, the camera config or the MuJoCo version differs, with a message that says which and what to do. The config hashes are taken over the parsed JSON, so a Windows checkout gives the lab PC's hash. Playing a file needs numpy and mujoco only.
+- **File names:** as in the brief, plus `ep004_replay_commanded.npz`, because one name for both drives would overwrite the other.
+- **Privacy:** the real half is the main camera only. The script writes the contact sheet (one frame in 30, to `outputs/video_checks/`) and makes a side-by-side only for episodes recorded as checked. **Checked by eye on 10 Dec, 36 frames of episodes 4, 14 and 24: nobody visible, so none was skipped.**
+- **The viewer opened on the lab PC's desktop** (10 Dec, 5 s each): 29.8 frames/s at speed 1, 15.0 at 0.5, every state equal to the file. On Windows: (check).
+- **The how-to draft (`midterm_visuals_howto.md`, yours, not committed) corrected where it differed:** the laptop needs `numpy` and `mujoco` only (its `.[dev]` would not have installed MuJoCo); centring the view is a *right* double-click, and Esc returns to the free view instead of closing; no SSH address in the public docs.
+
+**The run (10 Dec): episodes 4, 14, 24, both drives.** 30 files in `outputs/videos/` (gitignored): per episode and drive, three twin views and the side-by-side (480 × 640 per view, H.264, 30 frames/s; every frame count checked with ffprobe), and the replay.
+
+| Episode | Measured: frames, duration | Commanded: frames, duration | Simulate + render and encode (4 videos), per drive |
+|---|---|---|---|
+| 4 | 365, 12.2 s | 320, 10.7 s | 0.3 + 5.1 s; 1.5 + 4.8 s |
+| 14 | 284, 9.5 s | 256, 8.5 s | 0.3 + 6.0 s; 0.6 + 6.5 s |
+| 24 | 332, 11.1 s | 320, 10.7 s | 0.3 + 9.0 s; 0.7 + 8.1 s |
+
+The whole run takes 21.5 s (measured) and 22.8 s (commanded). The commanded drive covers whole 64-frame chunks only, so it ends earlier.
+
+**By eye: does the twin's lid close when the real one does?** Twelve stills per episode, the twin (both drives) under the real frame. The real start is the contact by eye of WP 2.3 (± 4 frames), the real end lies between two stills; the twin's are from its lid angle (start: 1° moved; end: below 2°).
+
+| Episode | Real lid: starts, closed | Twin, measured | Twin, commanded | Answer |
+|---|---|---|---|---|
+| 4 | 120, 212-223 | 120, 217 | 122, 219 | **Yes**, start and end |
+| 14 | 78, 142-151 | 77, 149 | 77, 149 | **Yes**, start and end |
+| 24 | 124, 183-192 | 109, 189 | 109, 189 | **Closes with it, but starts 15 frames (0.5 s) early**: the twin's lid starts at 45°, the real one lower (O31) |
+
+- The two drives look the same. In episode 4 the lid stops at 0.7° (measured) and 1.3° (commanded); in the others it closes fully.
+- **Episode 14's laptop is visibly turned** against the real one. Each replay places the laptop along that episode's own descent direction (WP 2.3, R1): 173°, 148° and 177° for episodes 4, 14 and 24, while the real laptop hardly moves. **Episode 4 is the best one for slides.**
+- The twin looks dark: a black laptop on an unlit background.
+
+**Deliberate breaks (10 Dec):** the camera config's hash not checked, the MuJoCo version not checked, a video one frame short, the viewer simulating, a person's episode forced with `--checked`: all caught, the control (`concatenate` for `hstack`) not. The last break was **not caught at first**: no episode in the table had a person, so the rule was never exercised; the test now sets one.
+
+**Checks (10 Dec, part 2):**
+```text
+$ python -m pytest tests/test_twin_*.py -q
+466 passed in 103.32s (0:01:43)          (448 after part 1 + 18)
+$ python scripts/make_code_deps.py --check
+docs/code/deps.md is up to date
+$ python -m pytest tests/test_docs.py -q
+24 passed in 0.28s
+$ mkdocs build --strict
+INFO    -  Documentation built in 2.56 seconds          (exit 0)
+$ ruff check; ruff format --check                       (the new and changed files)
+All checks passed!   6 files already formatted
+```
+The book did not change in part 2.
 
 **O46, the gripper's visual meshes (10 Dec; not a roadmap WP; part 1 of a two-part session, your brief). Done: G1-G3 pass; G4 failed in run 5 (C4) and passes in run 6, after your visual-only tape placeholder; 4 deliberate breaks caught, the control not.** The WP 2.3 bake wrote each visual mesh geom's compiled pose into `robotiq_2f85_closed.xml`, and MuJoCo applied the mesh's own frame a second time on loading. The physics is bitwise unchanged throughout.
 
@@ -1286,9 +1335,10 @@ Nothing.
 
 ## Exact next step
 
-**After O46 (10 Dec):**
-1. You: commit part 1 (staged; message in the chat) and push.
-2. Next: part 2 of the session, the videos and the GUI viewer for the laptop scene.
+**After the O46 and video commits are pushed (10 Dec):**
+1. You, for the midterm: copy `outputs/videos/` to your laptop (`docs/code/visualise.md`; episode 4's side-by-side is the best one), and try the viewer there once (the Windows steps are unverified (check)). Move `docs/thesis/midterm_visuals_howto.md` out of the repo.
+2. Next WP (CPU): **WP 3.2**, the initialiser. Its spec must fix before its first run how `count_mismatch` masks and missing main-camera laptops are treated (O44), with O43's comparison rules. O46 no longer blocks it.
+3. Then **WP 3.3**, which also decides which robot links to exclude per camera (O42) and can use the per-episode laptop pose of WP 3.2 in place of the noisy descent direction.
 
 **After WP 3.1 (10 Dec):**
 1. ~~You: review the staged changes and commit them (message in the chat); push.~~ Done: `9011105`, pushed.

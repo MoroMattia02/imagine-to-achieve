@@ -14,6 +14,7 @@ method looks the way it does (equations, propositions, decisions) is in the conc
 | [Call flows](flows.md) | what calls what when a chunk runs; the planned integration |
 | [Data types](types.md) | the dataclasses and enums passed between modules |
 | [Testing](testing.md) | how to run the tests, and which test covers what |
+| [Videos and the viewer](visualise.md) | making videos of the twin, and opening a replay in MuJoCo's viewer |
 | API reference | generated from the docstrings, one page per module (menu on the left) |
 
 **Diagrams.** Hover over a diagram for its buttons: zoom in, zoom out, reset, full screen.

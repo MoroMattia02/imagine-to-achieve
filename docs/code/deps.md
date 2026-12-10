@@ -29,6 +29,7 @@ flowchart TD
         twin_masks["masks.py<br/>uses numpy"]
         twin_probes["probes.py<br/>uses numpy"]
         twin_render["render.py<br/>uses numpy"]
+        twin_replay["replay.py<br/>uses numpy"]
         twin_repo_import["repo_import.py<br/>uses numpy"]
         twin_robot["robot.py<br/>uses numpy"]
         twin_sam3_masks["sam3_masks.py<br/>uses numpy"]
@@ -78,6 +79,11 @@ flowchart TD
     twin_render -.->|lazy| ext_mujoco
     twin_render --> twin_cameras
     twin_render --> twin_masks
+    twin_replay -.->|lazy| ext_mujoco
+    twin_replay --> twin_cameras
+    twin_replay -.->|lazy| twin_controller
+    twin_replay -.->|lazy| twin_demo_check
+    twin_replay --> twin_scene
     twin_repo_import -.->|by path, lazy| ext__file_loaded_by_path_
     twin_repo_import -.->|lazy| ext_torch
     twin_robot -.->|lazy| ext_mujoco
@@ -136,6 +142,11 @@ flowchart TD
 | `twin.render` | `mujoco` | the module | lazy, in `TwinRenderer.__init__` |
 | `twin.render` | `twin.cameras` | `DATASET_IMAGE_SIZE` | at import |
 | `twin.render` | `twin.masks` | `MaskSet` | at import |
+| `twin.replay` | `mujoco` | the module | lazy, in `_made_with`, `show_frame` |
+| `twin.replay` | `twin.cameras` | `DEFAULT_CAMERA_CONFIG` | at import |
+| `twin.replay` | `twin.controller` | `ControllerModel`, `load_controller_params` | lazy, in `build_replay` |
+| `twin.replay` | `twin.demo_check` | `track_episode` | lazy, in `build_replay` |
+| `twin.replay` | `twin.scene` | `scene` | at import |
 | `twin.repo_import` | `(file loaded by path)` | the whole file, with `importlib` | lazy, in `_load_by_path` |
 | `twin.repo_import` | `torch` | the module | lazy, in `load_policy_window_methods` |
 | `twin.robot` | `mujoco` | the module | lazy, in `load_ur5_model` |

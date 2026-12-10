@@ -41,7 +41,15 @@ def test_help_runs_without_a_display():
         [sys.executable, str(SCRIPT), "--help"], capture_output=True, text=True, env=env, timeout=60
     )
     assert out.returncode == 0, out.stderr
-    for flag in ("--model", "--replay", "--demo-chunk"):
+    for flag in (
+        "--model",
+        "--replay",
+        "--demo-chunk",
+        "--scene",
+        "--episode",
+        "--speed",
+        "--loop",
+    ):
         assert flag in out.stdout
 
 

@@ -217,6 +217,22 @@ laptop's), `laptop` (= lid ∪ base), `table`, `background`, and `robot.<link>` 
 `geom_ids(data, camera)` is the id image behind it, drawn without multisampling in a GL context
 of its own: multisampling would blend ids where two geoms meet.
 
+### `twin.replay`
+
+`src/twin/replay.py` · implemented (10 Dec; report-only tools) · [API](reference/twin.replay.md)
+
+A demo replayed in the laptop scene, as the scene's full `qpos` per frame: what the videos and the
+viewer show. Both set the stored states; neither simulates. How to use it:
+[Videos and the viewer](visualise.md).
+
+| Name | What it does |
+|---|---|
+| `SceneReplay` | `qpos` (N, nq), the demo's `frames` (N,), `fps`, `episode`, `drive`, the hashes of the scene and camera configs, the MuJoCo version |
+| `build_replay(data, episode, drive)` | `"measured"`: the measured joints (`replay_measured_joints`); `"commanded"`: recorded commands → policy windows → `ActionsToJoints` → controller M1 (WP 6.2's end-to-end run), whole 64-frame chunks only |
+| `save_replay(path, replay)`, `load_replay(path)` | `.npz`; loading raises `ReplayMismatch` when a config hash or the MuJoCo version differs |
+| `config_sha256(path)` | hash of a JSON config's content, the same on Windows and Linux |
+| `show_frame(model, data, qpos)` | puts one stored state into `data` |
+
 ### `twin.init_fit`
 
 `src/twin/init_fit.py` · skeleton · [API](reference/twin.init_fit.md)
@@ -407,7 +423,7 @@ numpy, pyarrow; system `ffprobe`/`ffmpeg` for the optional video checks.
 | `check_layout(data, expected, video=None)` → `LayoutReport` | features and names, three RGB cameras, AV1 30 fps; frame and timestamp grid; cameras aligned and back to back; gripper k/255; positions within reach; \|r\| ≤ 3.31; home rows exactly frame 0 and the last two; joint backup aligned and FK(joint action) = EEF action. With `video`: codec, size, fps and frame count by ffprobe, RGB order and frame index against the lab's PNG of frame 0 |
 | `home_target_mask(data)` | the rows that command the home joints (V25), from the joint backup, else from the EEF position |
 | `rotvec_branches(data)` → `BranchReport` | rows where state and action encode nearby rotations as vectors more than π apart (V24); compared by geodesic angle |
-| `FfmpegVideo` | `VideoTools` with the system ffprobe/ffmpeg: frames selected by decode index (`select=eq(n,N)`), libdav1d; `iter_gray(path, box)` streams every frame of a file in decode order as a gray crop (one ffmpeg process, nothing held but the current frame; WP 6.3); `decoder=None` lets ffmpeg choose (tests) |
+| `FfmpegVideo` | `VideoTools` with the system ffprobe/ffmpeg: frames selected by decode index (`select=eq(n,N)`), libdav1d; `iter_gray(path, box)` streams every frame of a file in decode order as a gray crop (one ffmpeg process, nothing held but the current frame; WP 6.3); `iter_rgb(path, first, count)` streams a range of frames in colour; `decoder=None` lets ffmpeg choose (tests) |
 | `frame_number(t, fps)` | decode index of a video time; raises off the frame grid |
 
 ### `twin.demo_check`
@@ -515,7 +531,8 @@ it runs in CI or on a CPU. The main suite tests the adapter against a stand-in r
 |---|---|
 | `scripts/make_twin_ur5_mjcf.py` | writes `ur5_mjcf_xml()` to `src/twin/assets/ur5.xml` with `\n` line endings (same bytes on Windows and Linux) |
 | `scripts/make_twin_fk_reference.py` | 1000 random joint vectors through the repo's `ur5_joint_actions_to_eef_states` in float64 → `tests/fixtures/twin_fk_reference_ur5.json`, with source hash and commit |
-| `scripts/twin_view.py` | viewer: `--model ur5`, `--replay q.json/.npz`, `--demo-chunk [--chunks N]`, `--loop` |
+| `scripts/twin_view.py` | viewer: `--model ur5`, `--replay q.json/.npz`, `--demo-chunk [--chunks N]`, `--loop`, `--speed`; the laptop scene with `--scene laptop` and `--episode N` or `--replay ep004_replay.npz` ([guide](visualise.md)) |
+| `scripts/twin_make_videos.py` | report only: videos of the twin replaying demos, next to the real main camera, and the replay files, to `outputs/videos/` ([guide](visualise.md)) |
 | `scripts/make_code_deps.py` | the generated block of [deps.md](deps.md); `--check` fails if it is stale |
 | `scripts/inspect_laptop_data.py` | data onboarding (30 Nov): prints the facts of `docs/thesis/data_inventory.md`; `--frames` extracts first frames and previews (read-only) |
 | `scripts/check_laptop_demos.py` | WP 6.1 on the real data: `check_layout` with ffmpeg, `run_demo_check`, `outputs/wp61/` (report, CSV, four plots); `--write-split` stored the split once |

@@ -1,8 +1,17 @@
-"""Interactive MuJoCo viewer for the twin (WP 1.1). Needs a display: run it on the Windows laptop.
+"""Interactive MuJoCo viewer for the twin. Needs a display: the lab PC's desktop or a laptop.
 
     python scripts/twin_view.py                      # the UR5 arm at the home pose (--model ur5)
     python scripts/twin_view.py --replay q.json      # play a joint trajectory q(t), shape (T, 6)
     python scripts/twin_view.py --demo-chunk         # synthetic action chunks -> ActionsToJoints
+
+    python scripts/twin_view.py --scene laptop --episode 4               # a demo (lab PC only)
+    python scripts/twin_view.py --scene laptop --replay ep004_replay.npz # the same, anywhere
+    ... --speed 0.5 --loop                                               # slower, repeating
+
+The laptop scene (10 Dec) is played kinematically: the stored state of every frame is set, nothing
+is simulated, so the viewer shows what the videos of ``scripts/twin_make_videos.py`` show. A
+replay file made with other configs or another MuJoCo version is refused (``twin.replay``).
+Guide: ``docs/code/visualise.md``.
 
 Trajectory files: ``.json`` as ``{"q": [[q0..q5], ...], "fps": 30}`` or ``.npz`` with arrays
 ``q`` and optionally ``fps`` (default 30 Hz, the Ctrl-World condition rate). ``.npz`` is
@@ -14,6 +23,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import time
 from pathlib import Path
@@ -24,6 +34,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO_ROOT / "src"))
 
 DEFAULT_FPS = 30.0
+DATASET = REPO_ROOT / "laptop_data/dataset/close_desktop_lerobot_joint_3cam"
 # A typical UR "elbow up, wrist down" working pose, away from singularities (as in the IK tests).
 HOME_Q = np.array([0.3, -1.2, 1.5, -1.9, -1.57, 0.4])
 DEMO_CHUNK_STEPS = 32  # policy actions per chunk at 15 Hz (production H)
@@ -84,53 +95,129 @@ def demo_chunk_trajectory(n_chunks: int = 3) -> tuple[np.ndarray, float]:
     return np.concatenate(path), a2j.adapter.ctrl_fps
 
 
-def play(q: np.ndarray, fps: float, *, loop: bool) -> None:
-    """Show ``q`` in the passive MuJoCo viewer at ``fps``; holds the last frame until closed."""
-    import mujoco
+def check_display() -> None:
+    """Exit with a clear message when there is no screen to open a window on (Linux, SSH)."""
+    has_screen = os.environ.get("DISPLAY") or os.environ.get("WAYLAND_DISPLAY")
+    if sys.platform.startswith("linux") and not has_screen:
+        raise SystemExit(
+            "The viewer needs a screen, and this session has none (SSH?). Run it on the lab PC's "
+            "desktop or on a laptop: docs/code/visualise.md."
+        )
+
+
+def _play(model, data, qpos: np.ndarray, fps: float, *, loop: bool, sites: bool = True) -> None:
+    """Show the states ``qpos (T, nq)`` at ``fps``; holds the last one until the window closes."""
     import mujoco.viewer
 
-    from twin.robot import load_ur5_model
+    from twin.replay import show_frame
 
-    model = load_ur5_model()
-    data = mujoco.MjData(model)
+    check_display()
     dt = 1.0 / fps
     with mujoco.viewer.launch_passive(model, data) as viewer:
+        if not sites:
+            with viewer.lock():
+                viewer.opt.sitegroup[:] = 0
         i = 0
         while viewer.is_running():
             t_start = time.perf_counter()
             with viewer.lock():
-                data.qpos[:] = q[i]
-                mujoco.mj_forward(model, data)
+                show_frame(model, data, qpos[i])
             viewer.sync()
-            if i + 1 < len(q):
+            if i + 1 < len(qpos):
                 i += 1
             elif loop:
                 i = 0
             time.sleep(max(0.0, dt - (time.perf_counter() - t_start)))
 
 
+def play(q: np.ndarray, fps: float, *, loop: bool) -> None:
+    """Show the arm alone following ``q`` in the passive MuJoCo viewer at ``fps``."""
+    import mujoco
+
+    from twin.robot import load_ur5_model
+
+    model = load_ur5_model()
+    _play(model, mujoco.MjData(model), q, fps, loop=loop)
+
+
+def play_scene(replay, *, speed: float, loop: bool) -> None:
+    """Show a ``twin.replay.SceneReplay`` in the laptop scene; sites hidden, as in the videos."""
+    from twin import scene as ts
+
+    scene = ts.LaptopScene(ts.load_scene_config())
+    if replay.qpos.shape[1] != scene.model.nq:
+        raise ValueError(
+            f"the replay has {replay.qpos.shape[1]} coordinates, the scene {scene.model.nq}"
+        )
+    _play(scene.model, scene.data, replay.qpos, replay.fps * speed, loop=loop, sites=False)
+
+
+def load_scene_replay(args: argparse.Namespace):
+    """The laptop scene's replay: from a file, or built from the dataset (lab PC)."""
+    from twin import replay as tp
+
+    if args.replay is not None:
+        return tp.load_replay(args.replay)
+    from twin import demo_data as dd
+
+    if not DATASET.exists():
+        raise SystemExit(
+            f"--episode needs the lab dataset ({DATASET}). Elsewhere, play an exported file: "
+            "--scene laptop --replay ep004_replay.npz."
+        )
+    return tp.build_replay(dd.load_demo_data(DATASET), args.episode)
+
+
 def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--model", choices=["ur5"], default="ur5", help="model to show")
+    parser.add_argument(
+        "--scene", choices=["laptop"], help="show the laptop scene (with --episode or --replay)"
+    )
     source = parser.add_mutually_exclusive_group()
-    source.add_argument("--replay", type=Path, help="joint trajectory file (.json or .npz)")
+    source.add_argument(
+        "--replay",
+        type=Path,
+        help="joint trajectory file (.json or .npz); with --scene laptop, an exported replay",
+    )
+    source.add_argument(
+        "--episode", type=int, help="with --scene laptop: a demo (needs the lab dataset)"
+    )
     source.add_argument(
         "--demo-chunk", action="store_true", help="play synthetic action chunks through T2"
     )
     parser.add_argument("--chunks", type=int, default=3, help="chunks for --demo-chunk")
     parser.add_argument("--loop", action="store_true", help="restart the trajectory at the end")
-    return parser.parse_args(argv)
+    parser.add_argument("--speed", type=float, default=1.0, help="playback speed (default 1.0)")
+    args = parser.parse_args(argv)
+    if not args.speed > 0.0:
+        parser.error("--speed must be positive")
+    if args.scene is None and args.episode is not None:
+        parser.error("--episode needs --scene laptop")
+    if args.scene == "laptop" and args.replay is None and args.episode is None:
+        parser.error("--scene laptop needs --episode N or --replay FILE")
+    return args
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    if args.scene == "laptop":
+        from twin.replay import ReplayMismatch
+
+        try:
+            replay = load_scene_replay(args)
+        except ReplayMismatch as exc:
+            print(exc, file=sys.stderr)
+            return 2
+        play_scene(replay, speed=args.speed, loop=args.loop)
+        return 0
     if args.replay is not None:
         q, fps = load_trajectory(args.replay)
     elif args.demo_chunk:
         q, fps = demo_chunk_trajectory(args.chunks)
     else:
         q, fps = HOME_Q[None], DEFAULT_FPS
-    play(q, fps, loop=args.loop)
+    play(q, fps * args.speed, loop=args.loop)
     return 0
 
 
