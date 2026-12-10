@@ -1,10 +1,202 @@
 # Twin progress log
 
-Last updated: 8 Dec 2026 (WP 4.3 done: S5 failed on the main camera's laptop and you accepted it as failed; staged as one commit, not pushed; earlier the same day, the lab's answer to the 1 Dec request, docs only). Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
+Last updated: 10 Dec 2026 (WP 3.1 done: C1-C8 pass, C2 in run 3, all render tests again in run 4 after a mask defect was fixed; staged as one commit, not committed or pushed; **the WP 2.3 gripper bake misplaces the gripper's meshes, O46, your decision**; WP 4.3 is `e2f6f98`, pushed). Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
 
 ## Done
 
-**WP 4.3 (`docs/thesis/wp43_sam3_spec.md`, 4 Dec; replaces WP 4.3 in roadmap §5, now a one-line pointer): SAM 3 masks of the real first frames. Done (8 Dec): S1, S2, S3, S4 (bitwise), S6, S7 pass; S5 failed on the main camera's laptop (25 of 37, needed ≥ 34), accepted as failed by you, no run 2 (O44); R1-R5 reported; 11 deliberate breaks caught, the control not.** Step 0 and the frozen `configs/sam3_prompts.json` are commit `7cdba7d`; the rest is staged as one commit, not pushed. The WP stopped at S5's failure as the rule says and continued after your decision (8 Dec).
+**WP 3.1 (`docs/thesis/wp31_cameras_spec.md`, 9-10 Dec; replaces WP 3.1 in roadmap §4, now a one-line pointer): cameras, rendered masks and UR5 meshes. Done (10 Dec): C1-C8 pass; R1-R4 reported; 11 deliberate breaks caught, the control not.** C2 failed in run 2 and passed in run 3 after your correction of the marker rule. R2 then showed a defect in the rendered masks that C1-C8 could not see; you had it fixed, and run 4 repeated C1-C5 and C8. R2 also showed that WP 2.3's gripper bake misplaces the gripper's meshes (**O46, open, not touched here**). Every camera number is a labelled placeholder for synthetic tests only; none is used for any result on real data.
+
+**Step 0a, the real first frames (9 Dec, before any test).** Fitting-half laptop episodes 4, 14, 24, frame 0, cameras `d405_0` (main) and `d405_1` (side), from `laptop_data/other/g1_first_frames/laptop/` (local). By eye only; the side camera shows people (episodes 4 and 24: a torso or an arm at the top right; episode 14: a seated person, face visible), so nothing from it leaves the local folders. In both cameras the three frames look alike: the cameras did not move between these episodes (by eye).
+1. **Visible robot links:**
+   - **Main camera.** Behind the laptop, upper centre: the **base** (the bolted mounting ring on the tabletop), the **shoulder** (the grey J1 housing, with the light-blue J2 cap facing the camera) and the lower part of the **upper arm** (the vertical tube with the "UR robot" label), cut by the top border. The **elbow, forearm and wrist 1 are out of view** (above the image). Top right, close to the camera and large: the **gripper** (Robotiq 2F-85: black body with its logo, the finger linkages, the taped fingertips on the lid's edge) and above it the wrist with a white bracket (probably the wrist camera's mount (check)), cut by the top and right borders. Which wrist links show behind the gripper cannot be told by eye (check). **Hidden by the laptop: nothing**; the fingertips are in front of the lid's edge strip and cover a piece of it (episodes 4 and 14) or touch it (24).
+   - **Side camera.** Bottom-left corner, very close to the camera and cut by the left and bottom borders: a large grey housing with a light-blue cap and a short silver tube above it at the left edge. The UR5 meshes of Step 0b make the robot's `base` link only the 24 mm mounting plate, so this object is most likely the **shoulder** (J1 housing) and the **upper arm's** lower end with its J2 cap, not the base plate (check with a render, R2). Top centre: the **wrist and gripper** (black gripper body, the taped yellow fingertips, the white bracket), cut by the top border. The rest of the upper arm, the elbow, the forearm and wrist 1 are out of view (above and left). **Hidden by the laptop: nothing**; the gripper is above the lid's top edge.
+2. **What the twin will not model** (a WP 3.3 fit must ignore it):
+   - **Main camera:** the black pole (a lamp or camera stand) at the top left with its foot on the table; cables (a bundle at the left, the robot cable along the upper arm, the cable connector at the base); the shelf and lab equipment at the top left and the green wall; the table's left, right and bottom edges and the floor beyond; the red tape mark behind the lid; the white bracket and the camera on the wrist; the tape on the fingers; the bright blue and white cover on the laptop's base (O2). **No pedestal:** the base's mounting ring sits on the same wooden tabletop as the laptop (an adapter plate cannot be ruled out by eye (check)).
+   - **Side camera:** the vertical pole right under the gripper, behind the laptop (the spec's "pole at the top of the side view"); a second dark stand left of it; the robot cable hanging from the top left to the wrist; the green curtain with an LED strip on the left; monitors, a keyboard, a tape roll and a person in the background (top right); the table's far edge with a blue edge strip on the right, and the floor and desk beyond; the red tape outline on the table; the laptop's logos and its bright base cover.
+   - **For WP 3.3 (O42):** SAM 3 "never finds the robot base cylinder" on the side camera (WP 4.3). If that object is the shoulder and upper-arm housing, excluding the `base` link alone is not enough there (check with the R2 render).
+
+**Step 0b, the UR5 meshes (9 Dec, before any test).**
+- **Source:** ROS-Industrial `universal_robot` (the first candidate), cloned sparse (`ur_description` only) into `external/universal_robot` (gitignored, 98 MB), branch `noetic-devel`, **commit `39ad110d8f2e8f66856a201cca88aa7a7025e3eb`** (20 Jul 2026). Nothing else downloaded; nothing installed.
+- **Joint origins in plain numbers:** `ur_description/config/ur5/default_kinematics.yaml` (UR5 CB-series: z 0.089159, x −0.425, x −0.39225 with z 0.10915, y −0.09465, y 0.0823; rolls 1.570796327). The fixed frames and the mesh origins are in `urdf/inc/ur_macro.xacro`: `base_link → base_link_inertia` rpy (0, 0, π) (equal to the controller's `base` frame, so `base_link_inertia` is the DH base B); `wrist_3 → flange → tool0`; visual origins with `shoulder_offset` 0.13585 and `elbow_offset` 0.0165 (`physical_parameters.yaml`) and the `visual_offset`s −0.093, −0.095, −0.0818 (`visual_parameters.yaml`). Computed by hand as the macro does; no ROS tool.
+- **Format: the visual meshes are DAE only**, so the 7 collision STLs (binary, metres, 446-1,176 triangles) stand in for them. By-eye check (scratch script, my own parse of the DAE triangle arrays, nothing installed): silhouettes of DAE visual vs collision STL from 4 views per link, **IoU 0.969-1.000** (lowest: the forearm seen from the side); on the overlay sheet no visible difference. A deviation (spec §6).
+- **Licence: case 1 of the rule (copy into the repo).** The source's README, section "License": only the UR8 Long, UR15, UR18, UR20 and UR30 meshes are UR "Graphical Documentation" under UR's terms; "All other content is licensed under the BSD-3-Clause license or Apache-2.0 respectively". `ur_description/package.xml` line 18: `<license>BSD</license>`, with licence files only for those five mesh folders (lines 21-25). `ur_description/LICENSE`: the BSD-3-Clause text, which allows redistribution; it has no copyright line. The UR5 mesh files carry no notice of their own (STL headers "Exported from Blender", DAE author "Blender User"). Copied unchanged (sha256 identical) to `src/twin/assets/ur5_meshes/`: the 7 STLs (276 KB), `LICENSE`, and `SOURCE.md` (URL, commit, the licence statement).
+
+**How the criteria are evaluated (fixed 9 Dec, before the first test was written; my reading where the spec leaves a detail open):**
+- **Test scenes (§4):** all measured rows (joint backup) of the 20 fitting-half episodes of `configs/close_twin_split.json`, pooled (home-target rows included: their joints are measured too); **20 rows drawn without replacement with seed 20261209**, then a lid angle per scene from U[0°, 50°] with the same generator. The laptop at the config's placeholder pose (forward yaw 160.3°, placed from the closed-lid TCP point, resting, no drop). The scene is placed kinematically (`mj_forward`), not simulated. Without the lab dataset these tests skip, as A7 does.
+- **C1:** one test-only model per camera with only the camera and 50 marker spheres: one per cell of a 10 × 5 grid over the image, at a uniform pixel inside the cell (margin 10 px), depth U(0.4, 2.0) m, radius so the diameter is U(6.5, 11.5) px. Cameras: `d405_0`, `d405_1` (placeholders) and the off-centre test camera (fx 610, fy 590, cx 339.5, cy 224.5) at `d405_0`'s placeholder pose, named `d405_0_rgb` in its own model (a `MaskSet` needs a physical name). Centroid: the mean (column, row) of the marker's mask pixels, with OpenCV pixel centres at integer coordinates. Pass: every marker within 0.5 px of `project()`; each marker's mask spans 6-12 px (area-equivalent diameter; a check of the setup).
+- **C2:** the scene model (mesh robot, laptop, table, the three physical cameras) plus 20 mocap marker spheres; the first 10 of the 20 test scenes. Per configuration, with the markers out of view, the geom-id image of the wrist camera; 20 markers in distinct cells of a 6 × 5 grid, at pixels whose disc (radius + 2 px) shows no robot geom, at U(0.3, 0.7) × the distance to the first geom along the pixel's ray (1.5 m when none). Placed and checked with `camera_pose_world`; pass: every marker within 0.5 px.
+- **C3:** the 20 scenes × `d405_0`, `d405_1`. The test renders its own geom-id image with `mujoco.Renderer` (default geom groups 0-2, sites hidden) and assigns geoms to parts by name independently of the code: robot = every geom in the subtree of body `base`; lid = `laptop_lid_box`; base = `laptop_base_box`, `laptop_battery`; table = `table`; background = no geom.
+- **C4:** the TCP site; "in view" = projected inside [0, 639] × [0, 479] with positive depth; "nearer than any non-robot geom on its ray" = `mj_ray` from the camera centre to the TCP over the non-robot geoms (all in group 0, asserted) finds no hit closer than the TCP. Pass: the nearest robot-mask pixel centre within 2 px of `project(TCP)`. Added guard: at least one scene qualifies (else the test fails as vacuous).
+- **C5:** the side placeholder camera; arm at the home pose (`HOME_JOINTS`), laptop at the placeholder pose; IoU of the `lid` mask.
+- **C6:** 100 configurations U[−π, π]⁶, seed 20261209. The source chain from `default_kinematics.yaml` read in the clone (the code's copy of the numbers when the clone is absent; the test says which). Flange: URDF `base → tool0` vs `twin.robot.fk(q, tcp=False)`: position ≤ 1e-6 m, geodesic angle ≤ 1e-6 rad. Each of the 7 links (the DH body `base` ↔ `base_link_inertia`, and the six arm links by name): T_DH,i→URDF,i from the twin's MuJoCo body frames and the URDF chain; spread = max over configurations of the position difference and geodesic angle to the first configuration, ≤ 1e-9 (m, rad); "equals the one in the code" = the same 1e-9 against `twin.ur5_meshes`. Also: each mesh geom's pose in the compiled scene equals the code's T_DH,i→URDF,i times the source's visual origin (1e-9).
+- **C7:** full replays (`replay_measured_joints`, default ψ) of episodes 4, 14, 24 in mesh and capsule mode: `qpos`, `qvel`, TCP, lid angle, contact flags and forces bitwise equal; and the twin test subset (`tests/test_twin_*.py`) passes in the default mode.
+- **C8:** the 20 scenes × 2 cameras with `robot_links` = all but `base`. The per-link parts are named `robot.<link>` (`robot.base`, …, `robot.gripper`), because the spec's `parts` already uses `base` for the laptop base. Pass: `robot` equals the union of the other seven per-link masks bitwise; `robot.base` is disjoint from `robot`, `table`, `background`, `lid` and `base` (it still occludes); `robot` ∪ `robot.base` equals the full robot mask. Added guard: the base visible in at least one scene.
+- **My readings, not asked:**
+  - **The wrist camera's `T_EC`** is stored in the TCP frame E (the repo's E, `fk` gives T_BE); the MuJoCo camera sits in body `wrist_3_link` at T_body,E · T_EC, with T_body,E the TCP offset (d6 + 0.18 m along z), so `camera_pose_world` = T_W,body(q) · T_body,E · T_EC.
+  - The robot links for `robot_links` are `base`, the six arm links and `gripper` (the Menagerie gripper with its baked mount body; the 6.31 mm mount gap of WP 2.3 has no geom, as before).
+  - Sites (TCP, flange, lid edge markers) are hidden in every render of `TwinRenderer`, RGB included, so that the masks and the RGB show the same objects.
+  - **"One renderer per camera, reused":** read as "the renderer and its GL context are created once and reused over frames", not one per call; one `TwinRenderer` serves all cameras of a model.
+
+**MuJoCo 4.0.1's camera attributes, probed before the tests (scratch, 9 Dec):** `principalpixel` is an offset from the image centre with **both components of the opposite sign** to OpenCV's: cx = (W − 1)/2 − px, cy = (H − 1)/2 − py (max error 0.23 px with the OpenCV pixel-centre convention; 0.7 px with W/2). fx ≠ fy is honoured. The segmentation render gives only valid geom ids or −1 (no blended ids at edges). **(Wrong on the second point, found 10 Dec: where two geoms meet, a pixel can get a blended id that is valid but belongs to another geom; see "The multisampling defect" below.)** MuJoCo keys mesh assets by bare file name, so the UR5 `base.stl` would clash with Menagerie's: the UR5 files are loaded as `ur5_<file>`. Zero-mass mesh geoms leave body masses and inertias bitwise unchanged; `stat.meansize` and `stat.extent` change.
+
+**Tests written first, shown failing (9 Dec)** (`tests/test_twin_cameras.py`: C1-C5, C8 and the interface; `tests/test_twin_ur5_meshes.py`: C6, C7, the source checks):
+```text
+$ python -m pytest tests/test_twin_cameras.py tests/test_twin_ur5_meshes.py -q
+E   ImportError: cannot import name 'ur5_meshes' from 'twin'
+1 error in 0.24s
+$ python -m pytest tests/test_twin_cameras.py -q
+      7 E       AttributeError: module 'twin.cameras' has no attribute 'load_cameras'
+      1 E       AttributeError: module 'twin.cameras' has no attribute 'look_at'
+      2 E       AttributeError: 'LaptopScene' object has no attribute 'place'
+      1 E       AttributeError: 'LaptopScene' object has no attribute 'robot_visual'
+      1 E       AttributeError: module 'twin.render' has no attribute 'ROBOT_LINKS'
+      1 E       AssertionError: assert {'d405_0_rgb'...'side_approx'} <= {'overview', 'side_approx'}
+6 failed, 7 errors in 0.88s
+```
+
+**Implementation (9 Dec):** `configs/twin_cameras.json` (every camera value a placeholder, O28); `twin.cameras` (`Camera` fixed or attached, `look_at`, `camera_mjcf`, `camera_pose_world`, `load_cameras`); `twin.ur5_meshes` (the source's numbers, `DH_TO_URDF`, `add_mesh_visuals`); `twin.scene` (`render.robot_visual` = `"mesh"` by default, the physical cameras, `place`); `twin.render` (`render_masks`, `geom_ids`, sites hidden); `twin.transforms.matrix_to_quat`; the scene config gets `render.robot_visual` and `render.ur5_mesh_rgba` (cosmetic).
+
+**The placeholder camera poses (9 Dec, by eye, before the acceptance run; not changed after it):** three rounds of renders of episode 4 frame 0 (measured joints, placeholder laptop) blended 50/50 with the real frames (scratch, local only). `d405_0`: position (−0.95, 0.11, 0.65) m, target (−0.15, −0.05, 0.0); `d405_1`: (0.14, 0.5, 0.6) → (−0.32, −0.08, 0.03); `d435` in E: (−0.03, 0.08, −0.13) → (0, 0, 0.02), up along the finger axis. With fx = 600 px (narrower than the real views) they resemble the real views only roughly: the main view has the base, upper arm and gripper where the real ones are; the side view the shoulder at the bottom left, the laptop centre right, the gripper at the top; the wrist view the fingers entering from the right.
+
+**Acceptance run 1 (9 Dec):**
+
+| # | Result | Verdict |
+|---|---|---|
+| C1 | error max 0.209 / 0.243 / 0.208 px (`d405_0` / `d405_1` / off-centre), median 0.09-0.11 px | criterion met; **the test failed on my setup check**: one `d405_0` marker spans 12.05 px (> 12) |
+| C2 | 49 of 200 markers not rendered (configurations 0, 1, 2, 9); the rendered ones up to 4.126 px | **failed** (a harness bug, below) |
+| C3 | partition, `laptop` = `lid` ∣ `base`, geoms per part, no group-3 or hidden geom, round trip, `part_ious`: 20 scenes × 2 cameras | pass |
+| C4 | 35 (scene, camera) pairs qualify; nearest robot pixel 0.103-0.584 px (≤ 2) | pass |
+| C5 | IoU at δ = 0.1°: 0.9981 / 0.9980 / 0.9979 (θ = 10°, 30°, 45°), strictly falling to 0.829 / 0.856 / 0.800 at δ = 10° | pass |
+| C6 | flange 2.09e-10 m, 6.00e-10 rad; spread ≤ 3.51e-10 m, ≤ 7.76e-10 rad (wrist 3); vs code ≤ 2.38e-10 m, ≤ 8.01e-10 rad; mesh geoms at the mapped pose | pass |
+| C7 | episodes 4, 14, 24 (365, 284, 332 frames): `qpos`, `qvel` and 12 other arrays bitwise equal; 13 model arrays bitwise equal | pass (replays) |
+
+A test bug in the source check (`ur_macro.xacro` has a comment between `<visual>` and `<origin>` for wrist 1; the regex now skips it) was fixed in the same run; it touches no criterion.
+
+**Two harness bugs, fixed before run 2 (no criterion and no written rule changed):**
+1. **C1/C2 marker size.** The written rule is "radius so the diameter is U(6.5, 11.5) px"; the code used the on-axis size 2 f r / Z, but off the axis a sphere's image grows by 1 / √cos θ in area-equivalent diameter (up to about 10 % in this camera's corners). The radius now includes that factor.
+2. **C2 near clipping plane.** The test's marker model parks the hidden markers at z = −5 m, which raised MuJoCo's `stat.extent` from 1.41 m to 5.69 m and so the near clipping plane (`znear` × extent) from 1.41 cm to 5.69 cm: markers between them were clipped. The marker model now takes the scene's `stat.extent` and `stat.center`, so it renders as the scene does.
+
+**Acceptance run 2 (9 Dec): C1 passes, C2 FAILS.**
+- **C1:** error max 0.225 / 0.220 / 0.180 px, median 0.083 / 0.084 / 0.081 px; diameters 6.4-11.5 px: **pass**.
+- **C2:** 9 of 10 configurations pass (max 0.223 px, median 0.088 px). **Configuration 2 (episode 8, frame 190, lid 47.5°): 5 of 20 markers not rendered, one at 0.776 px > 0.5: FAIL.**
+- **Diagnosis (scratch replica of the test, same random stream):** the scene pairs an arm pose measured near the closed lid with a drawn lid angle of 47.5°, so in this kinematic scene the wrist camera is 3.2 cm in front of the open lid (`mj_ray`; the lid fills the view). The rule puts markers at 0.3-0.7 × that distance, i.e. 0.9-2.7 cm. The 5 missing markers lie wholly in front of the near clipping plane (depth 0.93-1.39 cm, plane at 1.41 cm); the 0.776 px marker straddles it (near side at 1.41 cm, partly clipped). Every marker wholly beyond the plane is within 0.163 px in this configuration. So the camera model is not at fault; my placement rule (fixed before the run) places markers that are not in view of the rendered camera, which the spec's "20 markers in view" excludes.
+- **The twin test subset:** 438 passed, 1 failed (C2): **all 419 earlier twin tests pass unchanged in mesh mode**, WP 2.3's A3 and WP 3.4's sha256 digests included.
+
+**Stopped at C2's failure (9 Dec), as the rule says.** Run 2 stays on record as failed, with the numbers above.
+
+**Your decisions (10 Dec, before run 3):**
+- **C2, run 3 with one change to the marker rule:** a marker counts as in view only if it lies **wholly beyond MuJoCo's near clipping plane and wholly inside the image**; markers are placed only where that holds, still 20 per configuration. The 0.5 px threshold and everything else stay as written. Reason: the change corrects the test's input, not the criterion. A marker in front of the near plane cannot be rendered, so it tests clipping, not projection.
+- The two harness fixes between run 1 and run 2 are accepted (they restored the written rules); from now on a rerun is flagged before it is run.
+- Accepted as taken: `T_EC` stored in the TCP frame, per-link masks named `robot.<link>`, sites hidden in every render, the placeholder camera poses set by eye before the acceptance run.
+
+**How run 3 applies the rule (fixed 10 Dec, before the run):** a drawn marker with centre depth Z and radius r is rejected and redrawn, inside the existing rejection loop, unless (1) Z − r ≥ `vis.map.znear` × `stat.extent` (MuJoCo's near plane, 1.41 cm in this scene) and (2) its exact image extent (the tangent rays of the sphere in u and in v) lies inside [−0.5, 639.5] × [−0.5, 479.5]. No other line of the test changes. Consequence: the redraws in configuration 2 advance the random stream, so the later configurations get other markers than in run 2, drawn by the same rule.
+
+**Acceptance run 3 of C2 (10 Dec): pass.** 200 of 200 markers rendered; error max **0.220 px**, median 0.090 px (≤ 0.5). Per configuration, max 0.178 / 0.179 / **0.171** / 0.166 / 0.188 / 0.179 / 0.187 / 0.170 / 0.191 / 0.220 px (configuration 2, which failed run 2, in bold).
+
+**The multisampling defect (found 10 Dec in R2, after run 3).** In R2's per-link overlay, a dashed line of `robot.gripper` pixels lay along the laptop's front edge, where there is no gripper.
+- **Cause.** `render_masks` drew MuJoCo's id image with the model's 4× multisampling (`vis.quality.offsamples` = 4). Multisampling averages the colours of the samples in a pixel, and in the id image the colour *is* the geom id, so a pixel between two geoms can come out as the id of a third: a valid id, but the wrong geom (between `table` and `laptop_base_box`: a gripper geom).
+- **Where (checked after run 4; narrower than first written here, "at edges").** Only where two surfaces touch or nearly touch in depth: the laptop on the table, the lid on the base, the robot's base on the table, neighbouring gripper parts. Of 54,424 edge pixels in 6 images, 1,097 differ from the unsampled render, none next to the background; median depth gap across the edge 1.1 mm (largest 16 mm) against 133 mm at the other edges. Ordinary silhouette edges are not affected, so C1's and C2's numbers did not change.
+- **Size** (20 test scenes; the multisampled masks against unsampled ones; no criterion evaluated): main camera: 90-96 stray robot pixels (> 2 px from the robot) in every scene; worst IoU robot 0.996, lid 0.982, base 0.974, laptop 0.996. Side camera: 4 stray robot pixels; worst IoU base 0.989. Wrist camera: up to 151 px of the lid labelled robot, and in at least one scene a `base` mask of up to 25 px with no base in view (IoU 0).
+- **Why C1-C8 did not catch it.** C3 compares the masks with the test's own id image, which came from the same multisampled renderer, so both were wrong in the same way. This is the G2 risk: the check shared the code's path.
+- **Affected:** runs 1-3 of C1-C5 and C8, and R4 of run 1, all used the multisampled id image. They stay on record as they are.
+
+**Your decision (10 Dec): fix it, then run 4.** The id image is rendered without multisampling, in `render_masks` and in C3's reference; RGB stays antialiased. All criteria and thresholds stay as written. Runs 1-3 stay on record with this defect described. A failure in run 4 is reported with its numbers, then stop.
+
+**A regression test added after the defect was found (10 Dec; not a change to C3)**, `test_each_mask_lies_inside_its_parts_own_silhouette`: for each part (the eight robot links, `robot`, `lid`, `base`, `laptop`, `table`), an **RGB** render in which only that part's geoms are visible; its non-background pixels are the part's silhouette. In the full scene, every part's mask must lie inside its own silhouette, exactly. It uses no id image, so it cannot share the defect: white geoms under ambient light on the black background, unsampled, in a model copy of its own. The 20 test scenes × 3 cameras. The stray gripper pixels must fail it.
+
+**How run 4 is run (fixed before it):** C1-C5 and C8 as written, C2 with run 3's marker rule; the two harness changes are C3's reference image and C2's "no robot geom under the marker" image, both now unsampled (they share one class). The new test runs alongside.
+
+**Acceptance run 4 (10 Dec): all pass.** C1-C5 and C8 with the unsampled id image; C6 and C7 use no id image and stand from run 1 (they pass again in the twin subset below).
+
+| # | Result | Verdict |
+|---|---|---|
+| C1 | error max 0.225 / 0.220 / 0.180 px (`d405_0` / `d405_1` / off-centre), median 0.083 / 0.084 / 0.081 px; diameters 6.4-11.5 px; criterion 0.5 px | **pass** |
+| C2 | 200 of 200 markers; error max 0.220 px, median 0.090 px; criterion 0.5 px | **pass** (failed in runs 1-2) |
+| C3 | 20 scenes × 2 cameras: partition, `laptop` = `lid` ∣ `base`, geoms per part, no group-3 or hidden geom, round trip, `part_ious` | **pass** |
+| C4 | 35 (scene, camera) pairs qualify; nearest robot pixel 0.103-0.584 px; criterion 2 px | **pass** |
+| C5 | IoU at δ = 0.1°: 0.9981 / 0.9980 / 0.9979 (θ = 10°, 30°, 45°), strictly falling to 0.831 / 0.856 / 0.800 at 10°; criterion 0.99 | **pass** |
+| C6 | flange 2.09e-10 m, 6.00e-10 rad; spread ≤ 3.51e-10 m, ≤ 7.76e-10 rad; vs code ≤ 2.38e-10 m, ≤ 8.01e-10 rad (run 1) | **pass** |
+| C7 | episodes 4, 14, 24: 14 arrays per replay and 13 model arrays bitwise equal (run 1); the twin subset passes | **pass** |
+| C8 | 20 scenes × 2 cameras; the robot's base visible in 40 of 40 | **pass** |
+| new | each mask inside its part's own silhouette: 20 scenes × 3 cameras × 13 parts, 0 px outside | **pass** |
+
+- **The new test on the unfixed code, before the fix:** failed, as you asked: `d405_0` `robot` and `robot.gripper` 90-96 px outside their silhouette in all 20 scenes; `d405_1` 4 px in all 20; `base` 2 px (`d405_1`, 1 scene) and 5-25 px (`d435`, 2 scenes); shoulder, forearm and wrist 3 1-2 px (`d405_0`, 1-2 scenes).
+- **RGB unchanged:** sha256 of 10 renders (5 cameras × 2 sizes) equal before and after the fix.
+- C1's and C2's numbers equal runs 2 and 3 to the digit: ordinary silhouette edges were never blended (see "Where" above).
+
+**Report only (R1-R4):**
+- **R1, time per mask set** (480×640, EGL, RTX 4070, the default four parts, 100 measured arm poses per camera, after a warm-up round, two rounds):
+
+  | Mode | `d405_0` | `d405_1` | `d435` (wrist) |
+  |---|---|---|---|
+  | mesh | 3.9-4.0 ms | 4.0-4.1 ms | 4.1-4.2 ms |
+  | capsule | 3.9-4.0 ms | 4.0-4.1 ms | 4.1-4.2 ms |
+
+  (medians; p95 at most 4.8 ms). The meshes cost nothing measurable: the gripper's meshes, in both modes, are 63,706 of the 69,034 triangles. About 3.1 ms is the id image, the rest the masks; all 14 parts take 4.5 ms.
+- **R2, by eye (episodes 4 and 24, main camera; episode 4, side camera; local only):**
+  - **The UR5 arm: yes, it looks like the real one.** On the main camera the base ring with its cable stub, the J1 housing, the J2 joint beside it and the upper-arm tube have the real robot's shape and arrangement. The capsule robot does not: its upright tube stands where the real arm is not, with no shoulder housing.
+  - **The gripper: no.** A thin stalk shows between wrist 3 and the gripper body, and the fingers look open and twisted. It is WP 2.3's bake, not WP 3.1 (O46, below).
+  - Not modelled, as listed in Step 0a: the light-blue caps and the label (the mesh is uniform grey), the robot cable, the white bracket, the tape. The placeholder views match the real ones only roughly, so nothing here is a measurement.
+- **R3, the mesh source:** ROS-Industrial `universal_robot`, commit `39ad110d8f2e8f66856a201cca88aa7a7025e3eb`; the collision STLs (the visual meshes are DAE only); BSD-3-Clause; case 1 of the rule (copied, with `LICENSE` and `SOURCE.md`). Details in Step 0b. **Silhouette IoU of STL against DAE, lowest of 4 views per link** (recomputed 10 Dec): base 0.995, shoulder 0.995, upper arm 0.989, **forearm 0.969** (seen along the mesh's y axis), wrist 1 0.995, wrist 2 0.994, wrist 3 0.993.
+- **R4, mask areas** (px, 20 scenes: min / median / max; run 4):
+
+  | Part | `d405_0` | `d405_1` |
+  |---|---|---|
+  | robot | 26,167 / 34,944 / 41,233 | 39,462 / 47,986 / 73,061 |
+  | lid | 2,536 / 12,996 / 21,296 | 19,331 / 20,662 / 21,225 |
+  | base | 3,424 / 15,730 / 26,618 | 4,609 / 7,171 / 10,360 |
+  | laptop | 21,706 / 28,255 / 34,755 | 23,940 / 28,234 / 30,082 |
+  | table | 149,158 / 152,346 / 154,666 | 144,352 / 147,780 / 149,699 |
+  | background | 88,028 / 93,837 / 97,547 | 63,492 / 83,117 / 90,705 |
+
+**O42, checked with a render (10 Dec; by eye, placeholder side camera).** The render agrees with the Step 0a finding: the object SAM 3 misses at the side camera's bottom left is most likely the **shoulder and upper-arm housing**, not the base.
+- In the render of episode 4's frame 0 the bottom left holds the shoulder (14,821 px) and the upper arm (27,377 px), with the base plate under them (4,002 px) and the gripper at the top (2,843 px). So shoulder and upper arm are 86 % of the robot's visible pixels, the base 8 %: leaving out `base` alone would not be enough.
+- The real object has a light-blue cap. In the source's DAE files the shoulder, upper arm, forearm, wrist 1 and wrist 2 have a blue part (by material name); the base has none.
+- Still (check): the camera is a placeholder. WP 3.3 decides which links to exclude per camera.
+
+**The gripper's meshes are misplaced (O46; found 10 Dec in R2; WP 2.3, commit `2f78a23`; not changed here).** `bake_closed_gripper` writes each mesh geom's *compiled* pose into `robotiq_2f85_closed.xml`. That pose already contains the mesh's own frame, and MuJoCo applies the frame again when it loads the file.
+- **Size:** the vertices sit 17-43 mm from Menagerie's (median per mesh; at most 76 mm). The mounting disk stands on edge (the stalk of R2).
+- **Physics is not affected:** the gripper's collision geoms are five boxes, and its inertia comes from Menagerie.
+- **A8 cannot see it:** it compares the numbers in the XML with Menagerie's, not the compiled scene.
+- **Effect on the masks** (as is against the pose corrected in memory, 20 test scenes; median IoU, worst in brackets): `robot.gripper` 0.63 (0.60) main, 0.72 (0.53) side, 0.72 (0.07) wrist; `robot` 0.92 (0.88), 0.97 (0.95), 0.72 (0.07); `laptop`, through what the gripper hides, 0.99 (0.89), 1.00 (0.99), 0.97 (0.87).
+- **C1-C8 pass with it:** none of them tests the gripper's shape.
+
+**Deliberate-break checks (10 Dec; scratch script, each break applied, both WP 3.1 test files run, the source restored and checked by sha256):**
+
+| Break | Caught by |
+|---|---|
+| 1 the OpenCV → MuJoCo axis flip removed | C1 (all three cameras); also C2, C4, C5, C8 and the new test |
+| 2 cy counted from the bottom | C1, off-centre camera |
+| 3 fx and fy swapped | C1, off-centre camera; also the pinhole test |
+| 4 the attached camera frozen at its first pose | C2 |
+| 5 one robot geom (the upper arm's mesh) mapped to background | C3 |
+| 6 `laptop` built from `base` only | C3 |
+| 7 the gripper's group-3 collision geoms drawn | C3; also the new test |
+| 8 the forearm's mesh transform rotated by 180° | C6 |
+| 9 the mesh geoms given mass | C7 |
+| 10 `robot_links` also drops the excluded links from occlusion | C8 |
+| 11 multisampling switched back on for the id image | the new test; also C3, whose reference is now unsampled |
+| control: `laptop` by `np.isin` instead of `∣` (same behaviour) | **not caught** (21 passed), as it should be |
+
+**Docs (10 Dec):** `docs/code/` (files, types, flows, testing, layout, deps, a page for `twin.ur5_meshes`); book chapter 04, "Cameras and rendering" (text only); `open_items_and_deviations.md` (O28, O42, O43, V9 updated; new O45, O46; the WP 3.1 table).
+
+**Checks (10 Dec, after the docs):**
+```text
+$ python -m pytest tests/test_twin_*.py -q
+440 passed in 102.78s (0:01:42)          (419 before WP 3.1 + 14 + 7)
+$ python scripts/make_code_deps.py --check
+docs/code/deps.md is up to date
+$ python -m pytest tests/test_docs.py -q
+24 passed in 0.28s
+$ mkdocs build --strict
+INFO    -  Documentation built in 2.53 seconds          (exit 0)
+$ make -C docs/book                                     (TinyTeX; exit 0; 89 pages)
+Overfull \hbox (3.86995pt too wide) in paragraph at lines 6--6   (figures/04_mujoco.tex, also at HEAD)
+$ ruff check; ruff format --check                       (the new and changed files)
+All checks passed!   7 files already formatted
+```
+
+**WP 4.3 (`docs/thesis/wp43_sam3_spec.md`, 4 Dec; replaces WP 4.3 in roadmap §5, now a one-line pointer): SAM 3 masks of the real first frames. Done (8 Dec): S1, S2, S3, S4 (bitwise), S6, S7 pass; S5 failed on the main camera's laptop (25 of 37, needed ≥ 34), accepted as failed by you, no run 2 (O44); R1-R5 reported; 11 deliberate breaks caught, the control not.** Step 0 and the frozen `configs/sam3_prompts.json` are commit `7cdba7d`; the rest is commit `e2f6f98`, pushed. The WP stopped at S5's failure as the rule says and continued after your decision (8 Dec).
 
 **Step 0a, the environment (4 Dec):**
 - **Python 3.12 without root:** none was installed; the existing `uv` (0.13.8) installed CPython 3.12.16 into `/data/moro/uv-python` (`UV_PYTHON_INSTALL_DIR`) and put a symlink `~/.local/bin/python3.12` there, as for 3.11. No new tool.
@@ -1012,9 +1204,14 @@ Nothing.
 
 ## Exact next step
 
+**After WP 3.1 (10 Dec):**
+1. You: review the staged changes and commit them (message in the chat); push.
+2. You: decide **O46** (the gripper's misplaced meshes). Recommended: fix the bake as a small step of its own before WP 3.2, with A8 comparing the compiled scene; then rerun WP 3.1's render tests.
+3. Next WP (CPU): **WP 3.2**, then **WP 3.3**, as listed below. WP 3.3 must also decide which robot links to exclude per camera (O42).
+
 **After WP 4.3 (8 Dec):**
-1. You: review the staged changes and commit them (message in the chat); push. `/data/moro/env.sh` (outside the repo) now sets `HF_HOME=/data/moro/cache/huggingface`.
-2. Next WP (CPU): **WP 3.1** (cameras; `render_masks` returns a `MaskSet` with `source="render"`), then **WP 3.2**, whose spec must fix before its first run how `count_mismatch` masks and missing main-camera laptops are treated (O44), with O43's comparison rules and V33's desk cup; then **WP 3.3** with O42 (only the links SAM 3 sees on the side camera) and the video predictor for the lid per frame (R4).
+1. ~~You: review the staged changes and commit them (message in the chat); push.~~ Done: `e2f6f98`, pushed. `/data/moro/env.sh` (outside the repo) now sets `HF_HOME=/data/moro/cache/huggingface`.
+2. Next WP (CPU): ~~**WP 3.1** (cameras; `render_masks` returns a `MaskSet` with `source="render"`)~~ (done, 10 Dec), then **WP 3.2**, whose spec must fix before its first run how `count_mismatch` masks and missing main-camera laptops are treated (O44), with O43's comparison rules and V33's desk cup; then **WP 3.3** with O42 (only the links SAM 3 sees on the side camera) and the video predictor for the lid per frame (R4).
 3. Unchanged: the lab follow-ups (below).
 
 **After the lab's answer (8 Dec):**

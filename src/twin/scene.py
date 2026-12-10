@@ -36,6 +36,14 @@ Falling shut near closed (O33, WP 3.4 + 6.2, ``docs/thesis/wp34_62_spec.md`` sec
 angle; ``snap_torque``) acts on the lid, applied inside the substeps as a passive generalized
 force; theta_snap = 0 means no such effect and the code path is not entered, so the default psi
 gives WP 2.3's rollouts bit for bit. A draw's hold condition then applies on [theta_snap, theta0].
+
+Visuals and cameras (WP 3.1, ``docs/thesis/wp31_cameras_spec.md``): ``render.robot_visual`` picks
+the robot's look. ``"mesh"`` (the default) puts the UR5 (CB-series) meshes on the DH bodies
+(``twin.ur5_meshes``) and moves the capsules to a hidden geom group; ``"capsule"`` keeps the DH
+capsules. Both are visual only, so the physics is bitwise the same (C7). The scene has the three
+physical cameras of ``configs/twin_cameras.json`` (placeholders, O28; ``twin.cameras``), the
+wrist camera inside ``wrist_3_link``, next to the hand-placed ``overview`` and ``side_approx``.
+``place`` sets a state kinematically, for rendering.
 """
 
 from __future__ import annotations
@@ -51,7 +59,9 @@ from pathlib import Path
 
 import numpy as np
 
+from twin import cameras as tc
 from twin import gripper as tg
+from twin import ur5_meshes as um
 from twin.robot import TCP_OFFSET, UR5_DH, ur5_mjcf_xml
 
 log = logging.getLogger(__name__)
@@ -80,6 +90,7 @@ ARM_LINKS = (
     "wrist_3_link",
 )
 WRIST_GEOMS = ("wrist_1_link_geom", "wrist_2_link_geom", "wrist_3_link_geom")
+ROBOT_VISUALS = ("mesh", "capsule")  # render.robot_visual (WP 3.1)
 # contype / conaffinity bits: table 1, laptop 2, gripper 4. Laptop geoms collide with each
 # other by these bits, so the explicit lid-base <exclude> is what keeps the lid off the base.
 _TABLE, _LAPTOP, _GRIPPER = 1, 2, 4
@@ -534,7 +545,14 @@ class LaptopScene:
         gripper: GripperModel | None = None,
         numerical: NumericalSettings | None = None,
         T_WB: np.ndarray | None = None,
+        cameras: dict[str, tc.Camera] | None = None,
     ):
+        """Build the scene from the config (``load_scene_config()`` when None).
+
+        ``cameras``: the physical cameras (``twin.cameras.load_cameras()`` when None); fixed ones
+        go into the world, attached ones into their body. ``render.robot_visual`` in the config
+        picks mesh or capsule visuals (WP 3.1).
+        """
         import mujoco
 
         self._mj = mujoco
@@ -550,9 +568,16 @@ class LaptopScene:
             PhysicsParams.from_config(self.config, self.geometry) if params is None else params
         )
         self.T_WB = np.eye(4) if T_WB is None else np.asarray(T_WB, dtype=np.float64)
+        self.cameras = tc.load_cameras() if cameras is None else dict(cameras)
+        self.robot_visual = self.config.value("render.robot_visual")
+        if self.robot_visual not in ROBOT_VISUALS:
+            raise ValueError(f"render.robot_visual: {self.robot_visual!r} (one of {ROBOT_VISUALS})")
+        self.assets = tg.mesh_assets()  # every file the MJCF loads, for from_xml_string
+        if self.robot_visual == "mesh":
+            self.assets.update(um.mesh_assets())
         self._asset = ET.parse(tg.BAKED_ASSET_PATH).getroot()
         self._xml = self._build_xml()
-        self.model = mujoco.MjModel.from_xml_string(self._xml, assets=tg.mesh_assets())
+        self.model = mujoco.MjModel.from_xml_string(self._xml, assets=self.assets)
         self.data = mujoco.MjData(self.model)
         self._kin = mujoco.MjData(self.model)
         self._index()
@@ -596,6 +621,9 @@ class LaptopScene:
         asset = ET.SubElement(root, "asset")
         for el in self._asset.find("asset"):
             asset.append(copy.deepcopy(el))
+        if self.robot_visual == "mesh":
+            for el in um.asset_elements():
+                asset.append(el)
         world = ET.SubElement(root, "worldbody")
         # table: static box, top at table_z
         hx, hy, hz = g.table_half_size
@@ -622,6 +650,9 @@ class LaptopScene:
                 target="laptop_base",
                 pos=_v(cfg.value(f"cameras.{name}")),
             )
+        for cam in self.cameras.values():  # the physical cameras (WP 3.1; placeholders, O28)
+            if not cam.attached:
+                world.append(tc.camera_mjcf(cam))
         world.append(self._robot_xml())
         world.append(self._laptop_xml())
         ct = ET.SubElement(root, "contact")
@@ -643,10 +674,13 @@ class LaptopScene:
         for b in base.iter("body"):
             if b.get("name") in ARM_LINKS:
                 b.set("gravcomp", "1")
+        mesh = self.robot_visual == "mesh"
         for geom in base.iter("geom"):  # arm links: visual only
             geom.set("contype", "0")
             geom.set("conaffinity", "0")
-            geom.set("group", "1")
+            geom.set("group", str(um.HIDDEN_GROUP) if mesh else "1")
+        if mesh:  # WP 3.1: UR5 meshes on the DH bodies, capsules hidden (they keep the masses)
+            um.add_mesh_visuals(base, self.config.value("render.ur5_mesh_rgba"))
         for j in base.iter("joint"):
             j.set("armature", repr(n.arm_armature))
         wrist3 = next(b for b in base.iter("body") if b.get("name") == "wrist_3_link")
@@ -678,6 +712,9 @@ class LaptopScene:
             )
             geom.set("rgba", _v(rgba(key)))
         wrist3.append(grip)
+        for cam in self.cameras.values():  # the wrist camera moves with wrist_3_link (WP 3.1)
+            if cam.attached:
+                wrist3.append(tc.camera_mjcf(cam))
         return base
 
     def _laptop_xml(self) -> ET.Element:
@@ -816,6 +853,32 @@ class LaptopScene:
                 mj.mj_step(m, d)
         else:  # theta_snap = 0: WP 2.3's settle, unchanged
             mj.mj_step(m, d, n_settle)
+        self._q_prev = q.copy()
+        self._gripper_last = float(state.gripper)
+
+    def place(self, state: SceneState) -> None:
+        """Put the scene in ``state`` without simulating (WP 3.1: test scenes, render-and-compare).
+
+        The arm at ``state.q``, the laptop resting at ``state.laptop_xy, laptop_yaw`` (no drop,
+        tilted by beta on its battery) with the lid at ``state.lid_angle``; velocities zero; then
+        ``mj_forward``. Nothing is settled or checked for contact: a rendered pose, not an
+        episode start (that is ``reset``).
+        """
+        mj, m, d, g = self._mj, self.model, self.data, self.geometry
+        lo, hi = g.lid_range
+        if not lo <= state.lid_angle <= hi:
+            raise ValueError(
+                f"lid angle {state.lid_angle} rad outside the joint range [{lo}, {hi}]"
+            )
+        mj.mj_resetData(m, d)
+        q = np.asarray(state.q, dtype=np.float64)
+        d.qpos[self._arm_q] = q
+        R, p = laptop_base_pose(g, state.laptop_xy, state.laptop_yaw)
+        d.qpos[self._free_q : self._free_q + 3] = p
+        d.qpos[self._free_q + 3 : self._free_q + 7] = _quat(R)
+        d.qpos[self._lid_q] = state.lid_angle
+        d.ctrl[self._servo] = q
+        mj.mj_forward(m, d)
         self._q_prev = q.copy()
         self._gripper_last = float(state.gripper)
 

@@ -46,7 +46,7 @@ the API pages.
 | `DescentSegment` | `twin.lid_descent` | `found`, `reason`, `start`, `end`, `plateau_end`, `lowest` (path indices), `start_frame`, `end_frame`, `p_start`, `p_end`, `z_closed`, `z_lowest`, `tool_lowest_z`, `drop`, `duration_s`, `tilt_deg`, `straightness_rms`, `horizontal_shift`, `horizontal_dir` |
 | `EpisodeDescent`, `CriterionCheck`, `LidReport` | `twin.lid_descent` | one episode (segment, closed-lid gaps per variant, camera onset and signal); one criterion; all episodes, `groups` (group → quantity → n, mean, std, median, min, max; the yaw circular, plus R), `gap_sensitivity`, `criteria`, `to_json()` |
 | `EpisodeResult`, `ThresholdCheck`, `DemoCheckReport` | `twin.demo_check` | one row per episode; one threshold against one group; `lag`, `episodes`, `distributions` (group → metric → n, median, p95, max), `checks`, `passed`, `conditioning`; `to_json()` |
-| `MaskSet` | `twin.masks` | `image_id` (`"laptop/ep004/d405_0_rgb/f0"`), `camera` (physical name), `height`, `width` (480, 640), `masks` (part → `bool[480, 640]`), `scores` (part → [0, 1]; 1.0 rendered), `source` (`"sam3"` or `"render"`), `flags` (e.g. `count_mismatch:cup`, `empty:robot`); WP 4.3's format, shared with WP 3.1's rendered masks |
+| `MaskSet` | `twin.masks` | `image_id` (`"laptop/ep004/d405_0_rgb/f0"`), `camera` (physical name), `height`, `width` (480, 640), `masks` (part → `bool[480, 640]`), `scores` (part → [0, 1]; 1.0 rendered), `source` (`"sam3"` or `"render"`), `flags` (e.g. `count_mismatch:cup`, `empty:robot`); the one format of SAM 3's masks (WP 4.3) and the rendered ones (`TwinRenderer.render_masks`, WP 3.1) |
 | `Instance`, `Sam3Output` | `twin.sam3_masks` | one SAM 3 instance: `prompt`, `score`, `mask` `bool[H, W]`, `box` (x0, y0, x1, y1); a run: `instances[image_id][prompt]` (every instance above the floor) and `run` (environment, precision, times, peak GPU memory) |
 | `TrustStats` | `rlinf_modified.algorithms.trust` | `weight_below_one_share`, `weight_mean`, `std_ratio` [T, groups], `adv_abs_max` |
 
@@ -75,5 +75,6 @@ Frozen dataclasses with a module-level default instance.
 | `Criteria` | `twin.lid_descent` | `CRITERIA` | the descent found in ≥ 35 of 40 episodes (fixed before the first real run) |
 
 `CameraIntrinsics` (fx, fy, cx, cy, width, height; `K`, `resized`) and `Camera` (name,
-intrinsics, `T_WC`, `attached_to_eef`) in `twin.cameras` describe one camera; real values come
-from the lab or WP 3.3.
+intrinsics, and either `T_WC` for a fixed camera or `body` and `T_EC` for the wrist camera) in
+`twin.cameras` describe one camera. `load_cameras()` reads them from `configs/twin_cameras.json`,
+where every number is a placeholder (O28); real values come from the lab or WP 3.3.

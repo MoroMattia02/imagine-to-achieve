@@ -1,0 +1,50 @@
+{
+ "schema_version": 1,
+ "name": "WP 3.1 cameras: the three physical cameras as pinhole cameras (docs/thesis/wp31_cameras_spec.md)",
+ "doc": "Every leaf is {value, unit, source, item[, note]}, as in twin_laptop_scene.json; twin.cameras.load_cameras reads it. EVERY CAMERA NUMBER IS A LABELLED PLACEHOLDER (O28): the cameras were never calibrated (lab, 5 Dec) and the intrinsics are requested (8 Dec). They serve synthetic tests only; none is used for any result on real data. WP 3.3 fits the extrinsics (and the intrinsics if the lab's do not arrive), or the lab provides them; then only this file changes. Intrinsics: OpenCV pinhole, pixels, pixel centres at integer coordinates. Fixed cameras: a look-at (position, target, up) in the world W (= robot base B), converted to T_WC (OpenCV axes: x right, y down, z forward). The wrist camera: attached to body wrist_3_link; its look-at is in the TCP frame E and gives T_EC.",
+ "sources": {
+  "placeholder": "a value chosen to be replaced (by WP 3.3 or the lab); for synthetic tests only",
+  "data": "the delivered dataset (data_inventory.md)",
+  "decision": "a modelling decision recorded in progress.md"
+ },
+ "d405_0_rgb": {
+  "role": {"value": "main", "unit": "", "source": "decision", "item": "-", "note": "the main camera (d405_0_rgb; resolved 17 Nov)"},
+  "mount": {"value": "fixed", "unit": "", "source": "decision", "item": "O28"},
+  "fx": {"value": 600.0, "unit": "px", "source": "placeholder", "item": "O28", "note": "not an estimate; for synthetic tests only"},
+  "fy": {"value": 600.0, "unit": "px", "source": "placeholder", "item": "O28", "note": "not an estimate; for synthetic tests only"},
+  "cx": {"value": 319.5, "unit": "px", "source": "placeholder", "item": "O28", "note": "not an estimate; for synthetic tests only (the image centre)"},
+  "cy": {"value": 239.5, "unit": "px", "source": "placeholder", "item": "O28", "note": "not an estimate; for synthetic tests only (the image centre)"},
+  "width": {"value": 640, "unit": "px", "source": "data", "item": "-", "note": "the recorded resolution (DATASET_IMAGE_SIZE)"},
+  "height": {"value": 480, "unit": "px", "source": "data", "item": "-", "note": "the recorded resolution (DATASET_IMAGE_SIZE)"},
+  "position": {"value": [-0.95, 0.11, 0.65], "unit": "m", "source": "placeholder", "item": "O28", "note": "by eye; for synthetic tests only (hand-placed so a render roughly resembles the real view, WP 3.1 Step 0a)"},
+  "target": {"value": [-0.15, -0.05, 0.0], "unit": "m", "source": "placeholder", "item": "O28", "note": "by eye; for synthetic tests only"},
+  "up": {"value": [0.0, 0.0, 1.0], "unit": "1", "source": "placeholder", "item": "O28", "note": "by eye; for synthetic tests only"}
+ },
+ "d405_1_rgb": {
+  "role": {"value": "side", "unit": "", "source": "decision", "item": "-", "note": "the side camera (d405_1_rgb; resolved 17 Nov); it shows people: no real frame from it leaves the local folders"},
+  "mount": {"value": "fixed", "unit": "", "source": "decision", "item": "O28"},
+  "fx": {"value": 600.0, "unit": "px", "source": "placeholder", "item": "O28", "note": "not an estimate; for synthetic tests only"},
+  "fy": {"value": 600.0, "unit": "px", "source": "placeholder", "item": "O28", "note": "not an estimate; for synthetic tests only"},
+  "cx": {"value": 319.5, "unit": "px", "source": "placeholder", "item": "O28", "note": "not an estimate; for synthetic tests only (the image centre)"},
+  "cy": {"value": 239.5, "unit": "px", "source": "placeholder", "item": "O28", "note": "not an estimate; for synthetic tests only (the image centre)"},
+  "width": {"value": 640, "unit": "px", "source": "data", "item": "-", "note": "the recorded resolution (DATASET_IMAGE_SIZE)"},
+  "height": {"value": 480, "unit": "px", "source": "data", "item": "-", "note": "the recorded resolution (DATASET_IMAGE_SIZE)"},
+  "position": {"value": [0.14, 0.5, 0.6], "unit": "m", "source": "placeholder", "item": "O28", "note": "by eye; for synthetic tests only (hand-placed so a render roughly resembles the real view, WP 3.1 Step 0a)"},
+  "target": {"value": [-0.32, -0.08, 0.03], "unit": "m", "source": "placeholder", "item": "O28", "note": "by eye; for synthetic tests only"},
+  "up": {"value": [0.0, 0.0, 1.0], "unit": "1", "source": "placeholder", "item": "O28", "note": "by eye; for synthetic tests only"}
+ },
+ "d435_rgb": {
+  "role": {"value": "wrist", "unit": "", "source": "decision", "item": "-", "note": "the wrist camera (d435_rgb; resolved 17 Nov)"},
+  "mount": {"value": "attached", "unit": "", "source": "decision", "item": "O28"},
+  "body": {"value": "wrist_3_link", "unit": "", "source": "decision", "item": "O28", "note": "the camera moves with the flange; its look-at below is in the TCP frame E (T_EC)"},
+  "fx": {"value": 600.0, "unit": "px", "source": "placeholder", "item": "O28", "note": "not an estimate; for synthetic tests only"},
+  "fy": {"value": 600.0, "unit": "px", "source": "placeholder", "item": "O28", "note": "not an estimate; for synthetic tests only"},
+  "cx": {"value": 319.5, "unit": "px", "source": "placeholder", "item": "O28", "note": "not an estimate; for synthetic tests only (the image centre)"},
+  "cy": {"value": 239.5, "unit": "px", "source": "placeholder", "item": "O28", "note": "not an estimate; for synthetic tests only (the image centre)"},
+  "width": {"value": 640, "unit": "px", "source": "data", "item": "-", "note": "the recorded resolution (DATASET_IMAGE_SIZE)"},
+  "height": {"value": 480, "unit": "px", "source": "data", "item": "-", "note": "the recorded resolution (DATASET_IMAGE_SIZE)"},
+  "position": {"value": [-0.03, 0.08, -0.13], "unit": "m", "source": "placeholder", "item": "O28", "note": "in E; a plausible placeholder, by eye; for synthetic tests only (beside the gripper, behind the fingertips)"},
+  "target": {"value": [0.0, 0.0, 0.02], "unit": "m", "source": "placeholder", "item": "O28", "note": "in E; by eye; for synthetic tests only (just beyond the fingertips)"},
+  "up": {"value": [-0.946, -0.326, 0.0], "unit": "1", "source": "placeholder", "item": "O28", "note": "in E; by eye; for synthetic tests only (along the finger axis, so the fingers enter from the right as in the real view)"}
+ }
+}

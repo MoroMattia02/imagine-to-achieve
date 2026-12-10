@@ -13,8 +13,9 @@ imagine-to-achieve/
 │   │   ├── repo_import.py       ●    loads the repo's conversion code by path (and the policy's windows)
 │   │   ├── ik.py                ●    Jacobian, closed-form IK, DLS, path tracking
 │   │   ├── actions.py           ●    action checks, actions -> EEF targets -> joints
-│   │   ├── render.py            ●    off-screen rendering (masks: skeleton)
-│   │   ├── cameras.py           ◐    intrinsics, camera records, projection
+│   │   ├── render.py            ●    off-screen rendering: RGB, visible-part masks (WP 3.1)
+│   │   ├── cameras.py           ●    the three physical cameras, MJCF cameras, projection (WP 3.1)
+│   │   ├── ur5_meshes.py        ●    UR5 visual meshes on the DH bodies (WP 3.1)
 │   │   ├── scene.py             ●    laptop scene, physics, prior, scripted close (T3, WP 2.3); θ_snap
 │   │   ├── controller.py        ●    controller model: delay + first-order lag, its fit (WP 3.4 + 6.2)
 │   │   ├── sensitivity.py       ●    sensitivity of the twin to ψ, identifiability table (WP 3.4)
@@ -31,7 +32,8 @@ imagine-to-achieve/
 │   │   ├── masks.py             ●    the shared mask format MaskSet, .npz + index.json (WP 4.3)
 │   │   ├── sam3_masks.py        ●    SAM 3 adapter: runner subprocess, selection, coverage (WP 4.3)
 │   │   └── assets/                   ur5.xml and robotiq_2f85_closed.xml (generated, committed);
-│   │                                 robotiq_2f85/ (Menagerie copy, BSD-2, unchanged)
+│   │                                 robotiq_2f85/ (Menagerie copy, BSD-2, unchanged);
+│   │                                 ur5_meshes/ (ROS-Industrial copy, BSD-3, unchanged)
 │   └── rlinf_modified/algorithms/
 │       ├── trust.py             ●    trust-weighted rewards and advantages (WP 1.2)
 │       └── advantages.py        ●    synthetic-engine advantages, optional weights
@@ -54,7 +56,7 @@ imagine-to-achieve/
 │   └── sam3_masks_run.py             WP 4.3 S1, S4, full run, overlays -> laptop_data/other/sam3_masks/
 ├── tests/
 │   ├── conftest.py                   sets MUJOCO_GL=egl on Linux
-│   ├── test_twin_*.py                21 files, 419 tests
+│   ├── test_twin_*.py                23 files, 440 tests
 │   ├── test_trust_weighting.py       37 tests
 │   ├── test_docs.py                  drift tests for these pages and the book skeleton
 │   └── fixtures/                     twin_fk_reference_ur5.json; fake_sam3_runner.py (WP 4.3)

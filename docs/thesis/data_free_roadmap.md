@@ -252,12 +252,12 @@ Replaced on 2 Dec 2026 by [`wp23_scene_spec.md`](wp23_scene_spec.md) (the real T
  
 **Idea.** Each fitting step of the twin can be tested on data the twin generates itself with *known* answers. Render the twin at a known scene state, camera pose and physics, then check that the fitting code recovers them. This is a *sim-to-sim recovery test* (new term). It does not prove the fit works on real images, but it shows the code is correct and how much information each view carries. When the real data arrives, only the input changes.
  
-### WP 3.1 Cameras, segmentation masks, texture hook (T4 without lab data) (≈ 1-2 days)
- 
-- **`src/twin/cameras.py`:** pinhole cameras from $(K_v, T_v)$ into MJCF cameras (`fovy` from $f_y$ and the image height; principal-point offsets need care, check how MuJoCo handles them). Placeholder intrinsics for D405/D435 scaled to 192x320 (check). Projection of 3D points, with a test that the TCP projects where it renders.
-- **`render.py`:** `render_masks()` using MuJoCo's segmentation rendering *(new: a render mode that returns, per pixel, the id of the geom it shows instead of a colour)*, grouped into robot, base and lid.
-- **Texture:** a stub `project_first_frame_texture(image, masks, cameras)` with the interface only; it is used when real frames exist.
-- **Acceptance:** masks partition the rendered pixels; the projected TCP falls inside the robot mask; the mask IoU between two nearly equal states is close to 1 and drops as the lid angle changes.
+### WP 3.1 Cameras, rendered masks and UR5 meshes
+
+Replaced on 9 Dec 2026 by [`wp31_cameras_spec.md`](wp31_cameras_spec.md) (pinhole cameras for the three physical cameras, `render_masks` returning a `MaskSet`, UR5 (CB-series) visual meshes, criteria C1-C8).
+
+---
+
 ### WP 3.2 Initialiser fit on rendered masks (T5 logic) (≈ 2 days)
  
 - **Task config first (Step 2.0).** The proposal makes the initialiser general: only Step 2.0 changes between tasks, and G1 validates it on the first frames of **all four tasks** (laptop, duck, Push-T, cups). So build `src/twin/task_config.py` with a `TaskConfig` holding:

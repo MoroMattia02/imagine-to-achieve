@@ -109,13 +109,14 @@ is not in the scene: it is the stage before it (`twin.controller`).
 
 | Name | What it does |
 |---|---|
-| `load_scene_config(path)` → `SceneConfig` | reads the config, checks every leaf's provenance (`ALLOWED_SOURCES`), `value(key)` in SI units |
+| `load_scene_config(path)` → `SceneConfig` | reads the config (`render.robot_visual`: mesh or capsule robot), checks every leaf's provenance (`ALLOWED_SOURCES`), `value(key)` in SI units |
 | `LaptopGeometry`, `PhysicsParams`, `NumericalSettings`, `GripperModel` (`.from_config`) | geometry and placement; one ψ; simulator settings; the gripper (`commanded_open`, `opening` raises for `parallel`, O27) |
 | `hold_requirement(geometry, m, c, theta_low=None)`, `hold_ok(geometry, params)` | max of m g l_c \|cos(θ − β)\| over [θ_low, θ₀]; the analytic hold test (conservative vs MuJoCo) on [`hold_range_low`, θ₀] |
 | `hold_range_low(geometry, theta_snap)`, `snap_torque(geometry, params)` | θ_snap if positive, else θ_hold,min (WP 2.3); the closing torque below θ_snap, frictionloss + m g l_c |
 | `placement_fraction(geometry)`, `hinge_xy_from_tcp(tcp_xy, yaw, geometry)` | f = cos θ₀ + s/L; the hinge middle from a closed-lid TCP point at f L on the lid's centre line |
 | `laptop_base_pose(...)`, `lid_point(...)` | frame L in B (tilted by β); a lid point in B at a lid angle |
 | `LaptopScene(config, params)`: `mjcf_xml`, `reset`, `step_chunk`, `get_state` | the scene; `step_chunk` is a first-order hold over 16 substeps and returns a `ChunkRollout` (with `snap_active` per frame) |
+| `LaptopScene.place(state)` | sets a state kinematically (arm, laptop, lid; no simulation), for rendering (WP 3.1) |
 | `LaptopScene.table_collision(q_path)`, `touches_lid(q)` | kinematics and collision distance only: gripper or wrist geoms in the table (A_feas, Step 6.2); gripper in the lid |
 | `ParamPrior(config, snap=False).sample(rng)` | p(ψ) of spec §4 with the analytic hold test as rejection, `rejection_rate`; `snap=True` also draws θ_snap (last), and **Θ for verdicts and Step 5.1 must use it**; `snap=False` is WP 2.3's prior bit for bit |
 | `scripted_close(config)` → `ScriptedClose` | the operator-like close: one line through the lid's top edge at θ₀ and the closed-lid point, min-jerk, IK |
@@ -163,23 +164,56 @@ bitwise the same for any number of workers (C3).
 
 ### `twin.cameras`
 
-`src/twin/cameras.py` · skeleton · [API](reference/twin.cameras.md)
+`src/twin/cameras.py` · implemented (WP 3.1) · [API](reference/twin.cameras.md)
 
-Camera parameters. `PHYSICAL_CAMERAS` (`d405_0_rgb`, `d405_1_rgb`, `d435_rgb`; main, side,
-wrist), `DATASET_IMAGE_SIZE` (480, 640), `LOOP_IMAGE_SIZE` (192, 320); `CameraIntrinsics` with
-`K` and `resized(h, w)`; `Camera` (name, intrinsics, pose, wrist flag); `project(K, T_WC, p_W)`
-(pinhole projection, implemented). Building MJCF cameras from these is WP 3.1.
+The three physical cameras as pinhole cameras (spec: `docs/thesis/wp31_cameras_spec.md`). Every
+number is in `configs/twin_cameras.json`, and every one is a labelled placeholder for synthetic
+tests only (O28): WP 3.3 or the lab fills them. `PHYSICAL_CAMERAS` (`d405_0_rgb`, `d405_1_rgb`,
+`d435_rgb`; main, side, wrist), `DATASET_IMAGE_SIZE` (480, 640), `LOOP_IMAGE_SIZE` (192, 320).
+
+| Name | What it does |
+|---|---|
+| `CameraIntrinsics`: `K()`, `resized(h, w)` | OpenCV pinhole intrinsics, pixel centres at integer coordinates |
+| `Camera(name, intrinsics, T_WC=...)` or `Camera(name, intrinsics, body=..., T_EC=...)` | a fixed camera, or one attached to `wrist_3_link` with `T_EC` in the TCP frame |
+| `load_cameras(path)` → `{name: Camera}` | reads and checks the config |
+| `look_at(position, target, up)` | `T_WC` of a camera, OpenCV axes |
+| `camera_mjcf(camera)` | the MuJoCo `<camera>` with the exact K (off-centre principal point, fx ≠ fy) |
+| `camera_pose_world(camera, data)` | `T_WC` in the current state; moves with the arm for the wrist camera |
+| `project(K, T_WC, p_W)` | pinhole projection, the reference the renders are tested against (C1, C2) |
+
+### `twin.ur5_meshes`
+
+`src/twin/ur5_meshes.py` · implemented (WP 3.1) · [API](reference/twin.ur5_meshes.md)
+
+The UR5 (CB-series) meshes on the DH bodies, so that the rendered robot has the real one's
+outline (the DH capsules do not). From ROS-Industrial's `universal_robot` (BSD-3-Clause; copied to
+`src/twin/assets/ur5_meshes/`, source in `SOURCE.md` there). Visual only: no contact, no mass, so
+the physics is bitwise that of the capsules (C7). `render.robot_visual` in the scene config
+switches between `"mesh"` (default) and `"capsule"`.
+
+| Name | What it does |
+|---|---|
+| `URDF_JOINTS`, `VISUAL_ORIGINS` | the source's joint origins and mesh origins, in plain numbers |
+| `DH_TO_URDF` | the constant transform from each DH body to the source's link frame (C6) |
+| `mesh_pose(link)` | the mesh's pose in its DH body |
+| `mesh_assets()`, `asset_elements()`, `add_mesh_visuals(robot, rgba)` | the files as bytes, the `<mesh>` elements, and one visual geom per body |
 
 ### `twin.render`
 
-`src/twin/render.py` · render implemented, masks skeleton · [API](reference/twin.render.md)
+`src/twin/render.py` · implemented (RGB WP 1.1, masks WP 3.1) · [API](reference/twin.render.md)
 
 Images of the twin. `TwinRenderer(model, height=192, width=320)` keeps one `mujoco.Renderer`
 (the OpenGL context is expensive, so it is reused). `render(data, camera)` checks that the camera
 exists (`mj_name2id`, else `KeyError`), then calls `update_scene` and `render`, and returns a new
 `uint8` array (H, W, 3). It never calls `mj_forward` and never changes `data`: the caller keeps
-the state up to date. `render_masks` is T4 (WP 3.1); it will return a `twin.masks.MaskSet` with `source="render"` (WP 4.3). Usable as a context manager
-(`with TwinRenderer(...) as r:`).
+the state up to date. Usable as a context manager (`with TwinRenderer(...) as r:`).
+
+`render_masks(data, camera, parts=..., robot_links=None)` returns the visible-part masks as a
+`twin.masks.MaskSet` (`source="render"`, 480×640, score 1.0). Parts: `robot`, `lid`, `base` (the
+laptop's), `laptop` (= lid ∪ base), `table`, `background`, and `robot.<link>` for one of
+`ROBOT_LINKS`. `robot_links` limits what counts as `robot`; the other links still occlude (O42).
+`geom_ids(data, camera)` is the id image behind it, drawn without multisampling in a GL context
+of its own: multisampling would blend ids where two geoms meet.
 
 ### `twin.init_fit`
 
@@ -415,7 +449,7 @@ camera.
 
 ## Masks of the real frames (WP 4.3)
 
-SAM 3 masks of the four tasks' first frames, in the format the renderer's masks will share
+SAM 3 masks of the four tasks' first frames, in the format the renderer's masks share
 (WP 3.1), so the initialiser (WP 3.2) compares them part by part. Spec:
 `docs/thesis/wp43_sam3_spec.md`; prompts frozen in `configs/sam3_prompts.json`.
 

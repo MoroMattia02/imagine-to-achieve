@@ -331,19 +331,28 @@ Fitted by \code{scripts/fit\_twin\_controller.py}. \code{ControllerModel(delay, 
 \textbf{Does contact show in the residual?} No. Over the 36 demonstrations with a detected descent, M1's residual in the descent is not larger than in free motion (median of the per-episode medians 0.47\,mm against 0.70\,mm). While the fingers push the lid (episodes 4, 14, 24, contact by eye to the closed lid) it stays at 0.46--0.51\,mm (median, max 1.1--3.4\,mm), whereas the twin's own servo yields 0.12--0.15\,mm (median, max 0.6--2.9\,mm) at up to 61\,N. The residual mixes contact with model error, so this is indicative only (O36).
 
 %---------------------------------------------------------------------
-\subsection{Cameras and rendering (milestones T0, T4) \skel}\label{twin:sec:render}
-\textbf{What it does.} Renders what the three real cameras would see of the twin: colour images to compare with Ctrl-World's video, and segmentation masks for the initialiser.
+\subsection{Cameras and rendering (milestones T0, T4) \done}\label{twin:sec:render}
+\textbf{What it does.} Renders what the three real cameras would see of the twin: colour images to compare with Ctrl-World's video, and masks of the visible parts for the initialiser. Built in WP~1.1 (colour) and WP~3.1 (cameras, masks, robot meshes; \code{docs/thesis/wp31\_cameras\_spec.md}).
 
-\begin{incode}[: \code{src/twin/cameras.py}, \code{src/twin/render.py}]
+\begin{incode}[: \code{src/twin/cameras.py}, \code{src/twin/render.py}, \code{src/twin/ur5\_meshes.py}, \code{configs/twin\_cameras.json}]
 \begin{itemize}[leftmargin=*]
-\item \code{CameraIntrinsics} ($f_x,f_y,c_x,c_y$, size) with \code{resized(h, w)}; its docstring warns that $480\times640\to192\times320$ is not aspect-preserving.
-\item \code{Camera}: name, intrinsics, \code{T\_WC} (or $T_{EC}$ for the wrist camera, \code{attached\_to\_eef}).
-\item \code{project(K, T\_WC, p\_W)}: pinhole projection of 3D points to pixels (OpenCV axes: $x$ right, $y$ down, $z$ forward).
-\item \code{TwinRenderer.render(data, camera)} (T0) and \code{render\_masks(data, camera)} (T4) are stubs. A one-off EGL render at $192\times320$ worked on the lab workstation.
+\item \code{load\_cameras()}: the three cameras from the config. \textbf{Every number in it is a placeholder for synthetic tests} (O28); WP~3.3 or the lab replaces them, and nothing else changes.
+\item \code{Camera}: name, intrinsics, and either $T_{WC}$ (fixed) or $T_{EC}$ (the wrist camera, which moves with the arm). \code{camera\_mjcf} writes the MuJoCo camera, \code{camera\_pose\_world} gives its pose in the current state, \code{project(K, T\_WC, p\_W)} maps 3D points to pixels (OpenCV axes: $x$ right, $y$ down, $z$ forward).
+\item \code{TwinRenderer.render(data, camera)}: colour. \code{render\_masks(data, camera, parts, robot\_links)}: a \code{MaskSet} at $480\times640$, the format of \cref{twin:sec:masks}.
 \end{itemize}
 \end{incode}
 
-\textbf{How it will work} \planned{} (WP 1.1, 3.1). The cameras become MJCF \code{<camera>} elements built from $(K_v,T_v)$. MuJoCo cameras look along their $-z$ axis with $y$ up, so the OpenCV pose is converted with $\mathrm{diag}(1,-1,-1)$ \chk. The wrist camera is a child of the end-effector body, so it moves with the arm. A \code{mujoco.Renderer(model, 192, 320)} then gives RGB with \code{update\_scene(data, camera=name)} and \code{render()}; with segmentation rendering enabled it returns, per pixel, the id of the geom it shows, from which masks of robot, base and lid follow.
+\textbf{A pinhole camera in MuJoCo.} MuJoCo cameras look along their $-z$ axis with $y$ up, so the OpenCV pose is converted with $\mathrm{diag}(1,-1,-1)$. MuJoCo's \code{principalpixel} $(p_x,p_y)$ is an offset from the image centre, with both signs opposite to OpenCV's: $c_x=(W-1)/2-p_x$, $c_y=(H-1)/2-p_y$ (found by a probe). The test renders small spheres and compares each one's mask centroid with the projection of its centre. The criterion was 0.5 pixels. The largest error is 0.23 pixels for the fixed cameras, an off-centre one with $f_x\neq f_y$ included, and 0.22 for the wrist camera over ten arm poses.
+
+\begin{newc}{visible-part mask}
+MuJoCo can draw, instead of a colour, the number of the geom each pixel shows. Grouping the geoms gives one mask per part: robot, lid, laptop base, table. A part hidden behind another is missing from its mask there, as in SAM~3's masks, so the two can be compared directly. The caller may leave robot links out of the \code{robot} mask, because SAM~3 does not see all of them on the side camera (O42). Such a link is still drawn and still hides what is behind it.
+\end{newc}
+
+\textbf{An id image must not be smoothed.} Colour renders average several samples per pixel to soften edges. In an image of geom numbers, that average is a number too, but of some other geom: where the laptop meets the table, about 96 pixels were labelled ``gripper''. The first tests missed it, because their reference image was drawn the same way. The masks are now drawn without this averaging, and a test compares each mask with a colour render of its part alone.
+
+\textbf{A robot with the real outline.} The capsules of \cref{twin:sec:robot} follow the DH segments. The real arm's shoulder and elbow are offset sideways (about 0.136 and 0.120\,m), which the DH table folds into $d_4$, so the capsules are not where the real links are and their silhouettes cannot be fitted to real masks. WP~3.1 therefore puts the UR5's meshes (ROS-Industrial, BSD licence) on the DH bodies, each at a fixed transform. Over 100 random joint vectors, the meshes' own joint chain ends at the twin's flange within $10^{-6}$\,m and $10^{-6}$\,rad. The meshes are for the picture only: replays are bit-for-bit the same with and without them. MuJoCo Menagerie has only the UR5e, whose geometry differs. The source's detailed meshes are in a format MuJoCo does not read, so its simplified ones stand in (silhouette overlap 0.969 or better; O45).
+
+\textbf{Known defect.} The gripper's meshes are drawn 17--43\,mm off, because the bake of WP~2.3 applies each mesh's own frame twice (O46). Contact is not affected, since it uses boxes. The gripper's outline must be fixed before WP~3.2 and 3.3 use it.
 
 \textbf{Texture.} To reduce the visual gap, the real first frame is projected onto the twin's objects as texture (proposal Step 3, ``Rendering''): at $t=0$ the render nearly reproduces the real image, later frames show those surfaces moving. This only matters for the V-JEPA comparison; the masks do not depend on it.
 
@@ -368,15 +377,15 @@ Instead of reading the laptop's pose from the image with a learned detector, the
 
 %---------------------------------------------------------------------
 \subsection{Masks of the real first frames (WP 4.3) \done}\label{twin:sec:masks}
-\textbf{What it does.} Gives the initialiser its targets: SAM~3 masks of the robot, the laptop and the task objects in the first frame of every demonstration of the four tasks (laptop, duck, Push-T, cups), in one format that the twin's rendered masks will share (WP~3.1). The initialiser (WP~3.2) can then fit the scene the day the cameras are calibrated, without new code. Built in WP~4.3 (\code{docs/thesis/wp43\_sam3\_spec.md}).
+\textbf{What it does.} Gives the initialiser its targets: SAM~3 masks of the robot, the laptop and the task objects in the first frame of every demonstration of the four tasks (laptop, duck, Push-T, cups), in one format that the twin's rendered masks share (WP~3.1). The initialiser (WP~3.2) can then fit the scene the day the cameras are calibrated, without new code. Built in WP~4.3 (\code{docs/thesis/wp43\_sam3\_spec.md}).
 
 \begin{newc}{text-prompted segmentation, a shared mask format}
-SAM~3 takes an image and a short noun phrase (``laptop lid'') and returns every instance it finds, each with a mask, a box and a score in $[0,1]$. Which phrases, how many instances and which score threshold are chosen on a small dev set (three episodes per task, excluded from every reported number) and frozen in \code{configs/sam3\_prompts.json} before the full run; afterwards nothing in it changes because of the results. Every image becomes a \code{MaskSet}: per named part (\code{robot}, \code{laptop}, \code{lid}, \code{cup\_0}, \dots) a boolean mask at the camera's native $480\times640$, a score, and flags such as \code{count\_mismatch:cup} when a different number of instances passed than expected. The renderer will return the same type with score 1, so SAM~3's and the twin's masks are compared part by part (IoU) with no conversion.
+SAM~3 takes an image and a short noun phrase (``laptop lid'') and returns every instance it finds, each with a mask, a box and a score in $[0,1]$. Which phrases, how many instances and which score threshold are chosen on a small dev set (three episodes per task, excluded from every reported number) and frozen in \code{configs/sam3\_prompts.json} before the full run; afterwards nothing in it changes because of the results. Every image becomes a \code{MaskSet}: per named part (\code{robot}, \code{laptop}, \code{lid}, \code{cup\_0}, \dots) a boolean mask at the camera's native $480\times640$, a score, and flags such as \code{count\_mismatch:cup} when a different number of instances passed than expected. The renderer returns the same type with score 1, so SAM~3's and the twin's masks are compared part by part (IoU) with no conversion.
 \end{newc}
 
 \textbf{Its own environment.} SAM~3 needs Python~3.12 and CUDA, while the repository is pinned to Python~3.11, so SAM~3 runs in a separate environment (\code{/data/moro/envs/sam3}: Python~3.12.16, torch~2.10.0, SAM~3 at commit \code{31cb7e62}) as a separate process. The main environment writes a job file, calls the runner and reads the masks back; neither imports the other's code. Inference runs in bf16 (float32 fails inside the model), on the lab PC's RTX~4070.
 
-\textbf{What SAM~3 can and cannot separate on the laptop.} The robot comes back in one to seven pieces, never as one instance, so every ``robot arm'' piece scoring at least 0.3 is merged into one \code{robot} mask. On the side camera the gripper and wrist are found, but never the robot's base cylinder, so WP~3.3 will render only the links SAM~3 sees there (O42). No phrase finds the laptop's base on any camera, and the main camera sees the lid edge-on. So \code{laptop} (the whole laptop) is stored on both cameras and \code{lid} on the side camera only; WP~3.2 will compare \code{laptop} with the rendered union of lid and base, and \code{lid} with the rendered lid (O43). On the side camera the lid lies inside the laptop mask (at most 3 pixels outside), and laptop minus lid, the visible strip of the base, is 3{,}477--6{,}158 pixels.
+\textbf{What SAM~3 can and cannot separate on the laptop.} The robot comes back in one to seven pieces, never as one instance, so every ``robot arm'' piece scoring at least 0.3 is merged into one \code{robot} mask. On the side camera the gripper and wrist are found, but never the large robot part at the bottom left (first taken for the base cylinder, more likely the shoulder and upper-arm housing \chk), so WP~3.3 will render only the links SAM~3 sees there (O42). No phrase finds the laptop's base on any camera, and the main camera sees the lid edge-on. So \code{laptop} (the whole laptop) is stored on both cameras and \code{lid} on the side camera only; WP~3.2 will compare \code{laptop} with the rendered union of lid and base, and \code{lid} with the rendered lid (O43). On the side camera the lid lies inside the laptop mask (at most 3 pixels outside), and laptop minus lid, the visible strip of the base, is 3{,}477--6{,}158 pixels.
 
 \textbf{Results} (1{,}434 first frames, dev set excluded; 8 Dec 2026). The criteria were fixed before the run:
 \begin{center}\small
@@ -541,10 +550,10 @@ Initialiser, calibration & any GPU machine, offline & before training; results c
 Conventions, transforms & \done & --\\
 Robot FK and MJCF (T1) & \done & fix the Linux/Windows 1-ulp asset test (WP 1.1)\\
 Actions $\to$ EEF $\to$ joints (T2) & \done{} synthetic & demo check when the dataset arrives (Phase 6)\\
-Headless render (T0) & not started & WP 1.1\\
+Headless render (T0) & \done & --\\
 Laptop scene, physics (T3) & \done & WP 2.3 (placeholder hinge and lid angle until WP 3.2/3.3); $\theta_{\text{snap}}$ (WP 3.4)\\
 Controller (Step 3, M3) & \done & fitted on the demos (WP 6.2): M1, $d=2$, $K=0.2217$ (\code{servoJ}); E4 needs \code{servoL} (O41)\\
-Cameras, masks (T4) & \skel & WP 3.1; intrinsics from the lab (requested); extrinsics from WP 3.3, since no calibration exists\\
+Cameras, masks (T4) & \done{} placeholder cameras & intrinsics from the lab (requested); extrinsics from WP 3.3, since no calibration exists; the gripper's meshes (O46)\\
 SAM 3 masks (WP 4.3) & \done & S5 failed on the main camera's laptop (25/37), accepted; the WP 3.2 spec fixes how flagged masks enter (O44)\\
 Initialiser (T5) & \skel & WP 3.2 on synthetic renders, then real frames\\
 Calibration (Step 5) & \planned{} (identifiability done) & WP 3.3 (side camera), then $p(\psi)$ on the demos (Step 5.1)\\

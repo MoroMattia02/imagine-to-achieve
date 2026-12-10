@@ -36,6 +36,7 @@ flowchart TD
         twin_sensitivity["sensitivity.py<br/>uses numpy"]
         twin_session["session.py<br/>uses numpy"]
         twin_transforms["transforms.py<br/>uses numpy"]
+        twin_ur5_meshes["ur5_meshes.py<br/>uses numpy"]
         twin_verdict["verdict.py<br/>uses numpy"]
     end
     subgraph rlinf_modified_algorithms["src/rlinf_modified/algorithms/"]
@@ -52,6 +53,8 @@ flowchart TD
     twin_actions --> twin_ik
     twin_actions --> twin_repo_import
     twin_actions --> twin_transforms
+    twin_cameras --> twin_robot
+    twin_cameras --> twin_transforms
     twin_compare --> twin_cameras
     twin_controller --> twin_robot
     twin_demo_check --> twin_actions
@@ -73,23 +76,29 @@ flowchart TD
     twin_probes --> twin_actions
     twin_probes --> twin_repo_import
     twin_render -.->|lazy| ext_mujoco
+    twin_render --> twin_cameras
+    twin_render --> twin_masks
     twin_repo_import -.->|by path, lazy| ext__file_loaded_by_path_
     twin_repo_import -.->|lazy| ext_torch
     twin_robot -.->|lazy| ext_mujoco
     twin_sam3_masks --> twin_cameras
     twin_sam3_masks --> twin_masks
     twin_scene -.->|lazy| ext_mujoco
+    twin_scene --> twin_cameras
     twin_scene -.->|lazy| twin_demo_data
     twin_scene --> twin_gripper
     twin_scene -.->|lazy| twin_ik
     twin_scene -.->|lazy| twin_lid_descent
     twin_scene --> twin_robot
+    twin_scene --> twin_ur5_meshes
     twin_sensitivity -.->|lazy| twin_ik
     twin_sensitivity --> twin_robot
     twin_sensitivity --> twin_scene
     twin_session --> twin_actions
     twin_session --> twin_controller
     twin_session --> twin_scene
+    twin_ur5_meshes --> twin_robot
+    twin_ur5_meshes --> twin_transforms
     classDef external stroke-dasharray: 5 5
 ```
 
@@ -102,6 +111,8 @@ flowchart TD
 | `twin.actions` | `twin.ik` | `DEFAULT_IK`, `IKConfig`, `PathIKResult`, `UR5_MAX_JOINT_SPEED`, `track_path` | at import |
 | `twin.actions` | `twin.repo_import` | `load_eef_pose_adapter` | at import |
 | `twin.actions` | `twin.transforms` | `geodesic_angle`, `invert_T`, `make_T`, `rotvec_to_matrix` | at import |
+| `twin.cameras` | `twin.robot` | `TCP_OFFSET`, `UR5_DH` | at import |
+| `twin.cameras` | `twin.transforms` | `make_T`, `matrix_to_quat` | at import |
 | `twin.compare` | `twin.cameras` | `PHYSICAL_CAMERAS` | at import |
 | `twin.controller` | `twin.robot` | `fk` | at import |
 | `twin.demo_check` | `twin.actions` | `ActionsToJoints`, `AdapterConfig`, `EEFTargets`, `actions_to_eef_targets` | at import |
@@ -123,23 +134,29 @@ flowchart TD
 | `twin.probes` | `twin.actions` | `ACTION_DIM`, `ActionsToJoints`, `AdapterConfig`, `JointChunk`, `PRODUCTION_ADAPTER`, `check_actions`, `identity_actions` | at import |
 | `twin.probes` | `twin.repo_import` | `load_eef_pose_adapter` | at import |
 | `twin.render` | `mujoco` | the module | lazy, in `TwinRenderer.__init__` |
+| `twin.render` | `twin.cameras` | `DATASET_IMAGE_SIZE` | at import |
+| `twin.render` | `twin.masks` | `MaskSet` | at import |
 | `twin.repo_import` | `(file loaded by path)` | the whole file, with `importlib` | lazy, in `_load_by_path` |
 | `twin.repo_import` | `torch` | the module | lazy, in `load_policy_window_methods` |
 | `twin.robot` | `mujoco` | the module | lazy, in `load_ur5_model` |
 | `twin.sam3_masks` | `twin.cameras` | `DATASET_IMAGE_SIZE`, `PHYSICAL_CAMERAS` | at import |
 | `twin.sam3_masks` | `twin.masks` | `MaskSet` | at import |
 | `twin.scene` | `mujoco` | the module | lazy, in `LaptopScene.__init__`, `_quat` |
+| `twin.scene` | `twin.cameras` | `cameras` | at import |
 | `twin.scene` | `twin.demo_data` | `HOME_JOINTS`, `home_target_mask` | lazy, in `replay_measured_joints`, `scripted_close` |
 | `twin.scene` | `twin.gripper` | `gripper` | at import |
 | `twin.scene` | `twin.ik` | `initial_configuration`, `track_path` | lazy, in `scripted_close` |
 | `twin.scene` | `twin.lid_descent` | `lid_descent` | lazy, in `replay_measured_joints` |
 | `twin.scene` | `twin.robot` | `TCP_OFFSET`, `UR5_DH`, `ur5_mjcf_xml` | at import |
+| `twin.scene` | `twin.ur5_meshes` | `ur5_meshes` | at import |
 | `twin.sensitivity` | `twin.ik` | `track_path` | lazy, in `build_scenarios` |
 | `twin.sensitivity` | `twin.robot` | `fk` | at import |
 | `twin.sensitivity` | `twin.scene` | `scene` | at import |
 | `twin.session` | `twin.actions` | `ActionsToJoints`, `JointChunk` | at import |
 | `twin.session` | `twin.controller` | `ControllerModel` | at import |
 | `twin.session` | `twin.scene` | `ChunkRollout`, `LaptopScene`, `SceneState` | at import |
+| `twin.ur5_meshes` | `twin.robot` | `LINK_NAMES`, `UR5_DH`, `dh_transform` | at import |
+| `twin.ur5_meshes` | `twin.transforms` | `invert_T`, `make_T`, `matrix_to_quat` | at import |
 
 <!-- END GENERATED -->
 
@@ -148,8 +165,8 @@ flowchart TD
 - **No import cycles.** Every module imports only from modules that do not import it back
   (`tests/test_docs.py` checks this on the generated graph).
 - **Base modules have no internal imports.** `transforms.py` and `robot.py` need only numpy,
-  `repo_import.py` only the standard library. `scene.py` and `cameras.py` are skeletons that so far
-  mostly define data classes. `verdict.py` and `conformal.py` are numpy only.
+  `repo_import.py` only the standard library. `cameras.py` and `ur5_meshes.py`
+  add only `robot.py` and `transforms.py`. `verdict.py` and `conformal.py` are numpy only.
 - **`ik.py` depends on the robot model**, because IK is FK run backwards and must use exactly the
   same DH table.
 - **`actions.py` is the hub of T2.** It is the only module that touches the repo's conversion code
@@ -209,7 +226,7 @@ flowchart TD
     tc["task_config.py<br/>WP 3.2"]:::planned
     kin["actions.py<br/>(+ ik, robot, transforms)"]
     sc["scene.py<br/>filled in WP 2.3"]
-    rd["render.py, cameras.py<br/>MJCF cameras, masks: WP 3.1"]
+    rd["render.py, cameras.py<br/>MJCF cameras, masks (WP 3.1)"]
     subgraph pure["pure functions on arrays (no scene imports)"]
         cmp["compare.py"]
         ver["verdict.py"]
@@ -238,8 +255,8 @@ flowchart TD
 | `verdict.py` | 1.4 | Steps 6.3-6.4: twin decision, Ctrl-World significance, verdict table, p_{i,0} | implemented |
 | `conformal.py` | 1.5 | Step 7: conformal threshold, divergence chunk, g_{i,k}; Step 5 calibration rules | implemented |
 | `probes.py` | 2.2 | Step 6.2: probe generator and null action, feasibility through `ActionsToJoints`, the demo-range box | implemented (table collision: WP 2.3) |
-| `scene.py` (filled) | 2.3 | Steps 1, 3: laptop physics (T3) | skeleton |
-| `cameras.py`, `render.py` (masks) | 3.1 | Steps 1, 3: MJCF cameras, segmentation masks (T4) | skeleton |
+| `scene.py` (filled) | 2.3 | Steps 1, 3: laptop physics (T3) | implemented |
+| `cameras.py`, `render.py` (masks), `ur5_meshes.py` | 3.1 | Steps 1, 3: MJCF cameras, visible-part masks (T4), the UR5's outline | implemented |
 | `task_config.py`, `init_fit.py` | 3.2 | Step 2: per-task configuration, render-and-compare fit (T5) | planned, skeleton |
 | `features.py` | 4.2 | Step 4: V-JEPA 2 window features φ_t | planned |
 | `twin_plugin/` | 5.1-5.2 | integration hooks, arm modes, rollout dump | planned |

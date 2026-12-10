@@ -4,6 +4,7 @@ Rotations are kept as matrices inside the twin. Axis-angle (the repo's EEF state
 ``[x, y, z, rx, ry, rz, gripper]``) is converted only at the boundary, with these helpers.
 rot6d is never converted here: the repo's own function is imported by path for that.
 """
+
 from __future__ import annotations
 
 import numpy as np
@@ -118,3 +119,37 @@ def make_T(R: np.ndarray, p: np.ndarray) -> np.ndarray:
     T[..., :3, 3] = p
     T[..., 3, 3] = 1.0
     return T
+
+
+def matrix_to_quat(R: np.ndarray) -> np.ndarray:
+    """Unit quaternion ``(w, x, y, z)`` (MuJoCo's order) of one rotation matrix ``(3, 3)``, w >= 0.
+
+    Shepperd's method: the largest of the four diagonal combinations is taken as the pivot, so
+    the result is accurate for every rotation (used to write MJCF ``quat`` attributes, WP 3.1).
+    """
+    R = np.asarray(R, dtype=np.float64)
+    t = np.trace(R)
+    m = np.array([t, R[0, 0], R[1, 1], R[2, 2]])
+    k = int(np.argmax(m))
+    if k == 0:
+        s = 2.0 * np.sqrt(1.0 + t)
+        q = np.array(
+            [0.25 * s, (R[2, 1] - R[1, 2]) / s, (R[0, 2] - R[2, 0]) / s, (R[1, 0] - R[0, 1]) / s]
+        )
+    elif k == 1:
+        s = 2.0 * np.sqrt(1.0 + R[0, 0] - R[1, 1] - R[2, 2])
+        q = np.array(
+            [(R[2, 1] - R[1, 2]) / s, 0.25 * s, (R[0, 1] + R[1, 0]) / s, (R[0, 2] + R[2, 0]) / s]
+        )
+    elif k == 2:
+        s = 2.0 * np.sqrt(1.0 + R[1, 1] - R[0, 0] - R[2, 2])
+        q = np.array(
+            [(R[0, 2] - R[2, 0]) / s, (R[0, 1] + R[1, 0]) / s, 0.25 * s, (R[1, 2] + R[2, 1]) / s]
+        )
+    else:
+        s = 2.0 * np.sqrt(1.0 + R[2, 2] - R[0, 0] - R[1, 1])
+        q = np.array(
+            [(R[1, 0] - R[0, 1]) / s, (R[0, 2] + R[2, 0]) / s, (R[1, 2] + R[2, 1]) / s, 0.25 * s]
+        )
+    q /= np.linalg.norm(q)
+    return -q if q[0] < 0 else q

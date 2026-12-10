@@ -606,6 +606,25 @@
    "source": "decision",
    "item": "-",
    "note": "yellow, like the tape"
+  },
+  "robot_visual": {
+   "value": "mesh",
+   "unit": "",
+   "source": "decision",
+   "item": "-",
+   "note": "WP 3.1: 'mesh' = the UR5 (CB-series) meshes of ROS-Industrial ur_description on the DH bodies, capsules hidden (twin.ur5_meshes); 'capsule' = the DH capsules of WP 1.1-2.3. Visual only: masses, inertias and contacts are the same in both modes (C7)"
+  },
+  "ur5_mesh_rgba": {
+   "value": [
+    0.7,
+    0.7,
+    0.72,
+    1.0
+   ],
+   "unit": "1",
+   "source": "decision",
+   "item": "-",
+   "note": "cosmetic; the source's LightGrey (0.7)"
   }
  }
 }

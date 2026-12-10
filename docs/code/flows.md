@@ -76,6 +76,18 @@ flowchart LR
     dat --> rr["TwinRenderer(model).render(data, cam)<br/>(192, 320, 3) uint8"]
 ```
 
+The masks of the initialiser (WP 3.1) come from the laptop scene at 480×640. The id image has a
+GL context of its own, without multisampling:
+
+```mermaid
+flowchart LR
+    cc[("configs/twin_cameras.json<br/>placeholders")] --> lc["load_cameras()"]
+    um["ur5_meshes.add_mesh_visuals()"] --> sc["LaptopScene(cfg)<br/>place(state)"]
+    lc -->|camera_mjcf| sc
+    sc --> gi["TwinRenderer.geom_ids(data, cam)<br/>(480, 640) geom id per pixel"]
+    gi --> rm["render_masks(data, cam, parts, robot_links)<br/>MaskSet, source = render"]
+```
+
 **(c) The viewer** plays a joint path, from a file or from synthetic chunks run through the twin
 (the call tree above).
 
@@ -272,7 +284,7 @@ flowchart TD
     sel["to_maskset(id, instances, parts)<br/>select_instances / merge_instances; flags"]
     save["save_masksets(sets, folder)<br/>.npz per image + index.json"]
     cov["coverage_table(sets, cfg)<br/>S5, R1 (refuses dev frames)"]
-    fit["WP 3.2: part_ious(sam3, rendered)<br/>(rendered MaskSet from WP 3.1)"]
+    fit["WP 3.2: part_ious(sam3, rendered)<br/>(rendered MaskSet: TwinRenderer.render_masks)"]
     cfg --> imgs --> run --> runner --> read --> sel --> save
     sel --> cov
     save -.-> fit
