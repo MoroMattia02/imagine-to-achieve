@@ -16,7 +16,7 @@ the API pages.
 | `SceneState` | `twin.scene` | `laptop_xy` (2,) the hinge middle in B, `laptop_yaw` (hinge → front), `lid_angle` (0 = closed), `q` (6,), `gripper` (last command) |
 | `ChunkRollout` | `twin.scene` | per frame (64 values each): `states`, `lid_angle`, `contact_finger_lid`, `max_penetration`, `base_pose` (64, 3), `finger_table_contact`, `gripper_commanded_open`, `qpos`, `qvel`, `tcp` (64, 3), `gripper_geoms` (64, 5, 3), `contact_s`, `lid_base_contact`, `max_lid_speed`, `max_base_speed`, `finger_lid_force`, `snap_active` (θ_snap torque acted); per chunk: `wall_time_s`, `first_contact_to_top_edge`, `instability_warnings` |
 | `ScriptedClose`, `DemoReplay` | `twin.scene` | the scripted close (targets, TCP path, top edge, reset state, angle) and a demo replay (frames, measured targets, reset state, rollout, descent start, `z_lowest`) |
-| `BakedGripper` | `twin.gripper` | the 2F-85 at rest: visual meshes, pad boxes, body box, inertia, mount face, fingertip, pad gap, driver angle |
+| `BakedGripper` | `twin.gripper` | the 2F-85 at rest: visual meshes, pad boxes, body box, tape placeholder, inertia, mount face, fingertip, pad gap, driver angle |
 | `ChunkResult` | `twin.session` | `joints` (q_cmd), `rollout`, `renders` (dict per camera), `q_hat` (64, 6) the controller's output (q_cmd without a controller) |
 | `EpisodeJoints` | `twin.controller` | `episode`, `q_cmd` (L, 6), `q_meas` (L, 6): one demo's commanded and measured joints |
 | `ControllerFit` | `twin.controller` | `params` (`ControllerParams`), `sse_by_delay` (11,), `gain_by_delay` (11, 6), `episodes`, `n_frames` |

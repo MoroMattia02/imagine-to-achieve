@@ -98,7 +98,8 @@ Step 1 (O33) & $\theta_{\text{snap}}$ is drawn only by the opt-in prior
 The default prior stays WP~2.3's bit for bit, only so that WP~2.3's tests and results stay
 comparable. & 4 Dec\\
 WP 2.3 (O35) & The gripper stays baked at 229/255 (pads 6.4\,mm apart in Menagerie's model);
-revisited only if the side camera's silhouettes show the gap. & 2 Dec\\
+revisited only if the side camera's silhouettes show the gap. The renders do show it, so a block that
+is drawn but has no contact fills it (the real fingers touch); the physics stays at 229. & 2, 10 Dec\\
 WP 3.4\,+\,6.2 & The controller's former placeholder \code{PhysicsParams.controller\_lag\_frames} is
 removed with the one WP~2.3 test that only checked it was unused (the specification asked both to
 remove it and to keep WP~2.3's tests unchanged); the controller is its own stage. & 4 Dec\\

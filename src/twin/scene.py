@@ -697,6 +697,8 @@ class LaptopScene:
         grip.set("gravcomp", "1")
         rgba = self.config.value
         for geom in grip.iter("geom"):
+            if geom.get("name") == tg.TAPE_GEOM:  # visual-only placeholder (O35)
+                geom.set("rgba", _v(rgba("gripper.tape_rgba")))
             if geom.get("contype") == "0":
                 continue
             geom.set("contype", str(_GRIPPER))

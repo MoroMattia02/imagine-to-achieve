@@ -352,7 +352,7 @@ MuJoCo can draw, instead of a colour, the number of the geom each pixel shows. G
 
 \textbf{A robot with the real outline.} The capsules of \cref{twin:sec:robot} follow the DH segments. The real arm's shoulder and elbow are offset sideways (about 0.136 and 0.120\,m), which the DH table folds into $d_4$, so the capsules are not where the real links are and their silhouettes cannot be fitted to real masks. WP~3.1 therefore puts the UR5's meshes (ROS-Industrial, BSD licence) on the DH bodies, each at a fixed transform. Over 100 random joint vectors, the meshes' own joint chain ends at the twin's flange within $10^{-6}$\,m and $10^{-6}$\,rad. The meshes are for the picture only: replays are bit-for-bit the same with and without them. MuJoCo Menagerie has only the UR5e, whose geometry differs. The source's detailed meshes are in a format MuJoCo does not read, so its simplified ones stand in (silhouette overlap 0.969 or better; O45).
 
-\textbf{Known defect.} The gripper's meshes are drawn 17--43\,mm off, because the bake of WP~2.3 applies each mesh's own frame twice (O46). Contact is not affected, since it uses boxes. The gripper's outline must be fixed before WP~3.2 and 3.3 use it.
+\textbf{The gripper's outline.} The first bake of WP~2.3 drew the gripper's meshes 17--76\,mm off: MuJoCo moves every mesh into a frame of its own when it loads it, and the bake had already included that frame (O46, fixed). Contact was never affected, since it uses boxes. Baked at the measured position, Menagerie's fingers stay 6.4\,mm apart, while the real taped fingers touch. A grey block that is drawn but takes no part in contact fills the gap; it is a placeholder, since the real tape's shape is unknown (O35).
 
 \textbf{Texture.} To reduce the visual gap, the real first frame is projected onto the twin's objects as texture (proposal Step 3, ``Rendering''): at $t=0$ the render nearly reproduces the real image, later frames show those surfaces moving. This only matters for the V-JEPA comparison; the masks do not depend on it.
 
@@ -553,7 +553,7 @@ Actions $\to$ EEF $\to$ joints (T2) & \done{} synthetic & demo check when the da
 Headless render (T0) & \done & --\\
 Laptop scene, physics (T3) & \done & WP 2.3 (placeholder hinge and lid angle until WP 3.2/3.3); $\theta_{\text{snap}}$ (WP 3.4)\\
 Controller (Step 3, M3) & \done & fitted on the demos (WP 6.2): M1, $d=2$, $K=0.2217$ (\code{servoJ}); E4 needs \code{servoL} (O41)\\
-Cameras, masks (T4) & \done{} placeholder cameras & intrinsics from the lab (requested); extrinsics from WP 3.3, since no calibration exists; the gripper's meshes (O46)\\
+Cameras, masks (T4) & \done{} placeholder cameras & intrinsics from the lab (requested); extrinsics from WP 3.3, since no calibration exists\\
 SAM 3 masks (WP 4.3) & \done & S5 failed on the main camera's laptop (25/37), accepted; the WP 3.2 spec fixes how flagged masks enter (O44)\\
 Initialiser (T5) & \skel & WP 3.2 on synthetic renders, then real frames\\
 Calibration (Step 5) & \planned{} (identifiability done) & WP 3.3 (side camera), then $p(\psi)$ on the demos (Step 5.1)\\

@@ -56,7 +56,7 @@ imagine-to-achieve/
 │   └── sam3_masks_run.py             WP 4.3 S1, S4, full run, overlays -> laptop_data/other/sam3_masks/
 ├── tests/
 │   ├── conftest.py                   sets MUJOCO_GL=egl on Linux
-│   ├── test_twin_*.py                23 files, 440 tests
+│   ├── test_twin_*.py                23 files, 448 tests
 │   ├── test_trust_weighting.py       37 tests
 │   ├── test_docs.py                  drift tests for these pages and the book skeleton
 │   └── fixtures/                     twin_fk_reference_ur5.json; fake_sam3_runner.py (WP 4.3)

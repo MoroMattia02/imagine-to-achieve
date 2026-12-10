@@ -236,6 +236,18 @@
    "source": "placeholder",
    "item": "O27",
    "note": "finger axis about the tool z axis; fingers close along the hinge line (Step 0b Q3), derived from the fit-half tool orientation at the lowest frame and forward_yaw (axial mean 18.98 deg, spread 4 deg)"
+  },
+  "tape_rgba": {
+   "value": [
+    0.5,
+    0.5,
+    0.5,
+    1.0
+   ],
+   "unit": "1",
+   "source": "placeholder",
+   "item": "O35",
+   "note": "colour of the tape placeholder (geom gripper_tape of the baked asset): visual only (group 2, no contact, no mass), a box that fills the 6.4 mm gap between the pads over their extent. It stands for 'the real fingers touch', which the real frames show by eye; the real tape's shape is unknown. The physics stays that of the bake at closed_position (10 Dec)"
   }
  },
  "physics": {

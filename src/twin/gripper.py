@@ -12,6 +12,16 @@ the flange adapter) and ``gripper_fingertip`` (the centroid of the lowest corner
 boxes along the approach axis +z). ``scripts/make_twin_gripper_mjcf.py`` writes the file;
 ``tests/test_twin_scene.py`` checks that the committed file equals the generator output (A8).
 
+The tape (O35, 10 Dec): at 229/255 the pads stay 6.4 mm apart, while the real taped fingers touch.
+``gripper_tape`` is a **visual-only placeholder** for that: a box that fills the gap between the
+pad boxes over their extent (group 2, no contact, no mass). The real tape's shape is unknown.
+
+Mesh frames (O46, 10 Dec): MuJoCo re-centres every mesh it loads and turns it to its inertia axes,
+and a compiled mesh geom's pose already includes that shift (``mesh_pos``, ``mesh_quat``). An MJCF
+file must hold the pose without it, because MuJoCo adds it again on loading. ``_file_pose`` takes
+it out. WP 2.3's first asset did not, so its meshes were drawn 17-76 mm off; A8 and G1 now check
+the compiled scene. The collision boxes have no mesh frame, so the physics was never affected.
+
 Frames: the baked body frame is Menagerie's ``base_mount`` frame; +z points from the mount to the
 fingertips, the fingers close along x. Numbers are rounded to 1e-9 so the generated file does
 not depend on last-bit differences between platforms.
@@ -21,7 +31,6 @@ from __future__ import annotations
 
 import json
 import math
-import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -35,7 +44,8 @@ DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / "configs" / "twin_laptop_
 CTRL_FULL_SCALE = 255.0  # Menagerie's actuator: ctrl in [0, 255] -> driver angle 0.8 * ctrl / 255
 REST_STEPS = 4000  # 8 s at Menagerie's 2 ms timestep; the linkage is at rest well before
 REST_SPEED = 1e-8  # rad/s: the largest joint speed accepted as "at rest"
-ADDED_PREFIX = "gripper_"  # geoms and sites not in Menagerie (body box, sites)
+ADDED_PREFIX = "gripper_"  # geoms and sites not in Menagerie (body box, tape, sites)
+TAPE_GEOM = f"{ADDED_PREFIX}tape"  # the visual-only tape placeholder (O35)
 
 
 def closed_ctrl(config_path: Path = DEFAULT_CONFIG) -> float:
@@ -98,8 +108,48 @@ def _quat(R: np.ndarray) -> np.ndarray:
     return q if q[0] >= 0 else -q
 
 
+def _file_pose(m, g: int, p: np.ndarray, R: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
+    """The (pos, rotation) to write in MJCF so that mesh geom ``g`` compiles to (``p``, ``R``).
+
+    Compiling gives p = p_file + R_file mesh_pos and R = R_file R(mesh_quat); this inverts it.
+    """
+    import mujoco
+
+    k = int(m.geom_dataid[g])
+    R_mesh = np.zeros(9)
+    mujoco.mju_quat2Mat(R_mesh, m.mesh_quat[k])
+    R_file = R @ R_mesh.reshape(3, 3).T
+    return p - R_file @ m.mesh_pos[k], R_file
+
+
+def _box_corners(pos, quat, size) -> np.ndarray:
+    """The 8 corners of a box geom, (8, 3), in the frame of ``pos`` and ``quat``."""
+    import mujoco
+
+    R = np.zeros(9)
+    mujoco.mju_quat2Mat(R, np.asarray(quat, dtype=np.float64))
+    signs = np.array([[x, y, z] for x in (-1, 1) for y in (-1, 1) for z in (-1, 1)])
+    return np.asarray(pos) + signs * np.asarray(size) @ R.reshape(3, 3).T
+
+
+def _tape_box(pads: list[dict]) -> dict:
+    """The tape placeholder (O35): the box between the pad boxes, over their extent.
+
+    Along x (the closing direction) it reaches the inner face of every pad; the pads are tilted
+    by 1.6 degrees, so it overlaps them by up to 1.1 mm, inside them. In y and z it spans the pads.
+    """
+    corners = np.array([_box_corners(p["pos"], p["quat"], p["size"]) for p in pads])
+    inner = np.sort(np.abs(corners[..., 0]), axis=1)[:, :4]  # the four corners nearest x = 0
+    lo, hi = corners.min(axis=(0, 1)), corners.max(axis=(0, 1))
+    size = np.array([inner.max(), (hi[1] - lo[1]) / 2, (hi[2] - lo[2]) / 2])
+    return {"size": size, "pos": np.array([0.0, (hi[1] + lo[1]) / 2, (hi[2] + lo[2]) / 2])}
+
+
 def menagerie_rest_geoms(ctrl: float) -> dict[str, tuple[np.ndarray, np.ndarray]]:
-    """Every geom of Menagerie's 2F-85 at rest at ``ctrl``: name -> (pos, quat) in base_mount."""
+    """Every geom of Menagerie's 2F-85 at rest at ``ctrl``: name -> (pos, quat) in base_mount.
+
+    Compiled poses: a mesh geom's includes the mesh's own frame (module docstring).
+    """
     m, d = _rest(ctrl)
     counts: dict = {}
     out = {}
@@ -119,6 +169,7 @@ class BakedGripper:
     visual: list[dict] = field(default_factory=list)  # name, mesh, material, pos, quat
     pads: list[dict] = field(default_factory=list)  # name, size, pos, quat
     body_box: dict = field(default_factory=dict)  # size, pos (axis-aligned in base_mount)
+    tape: dict = field(default_factory=dict)  # size, pos: the visual-only placeholder (O35)
     mass: float = 0.0
     com: np.ndarray = field(default_factory=lambda: np.zeros(3))
     inertia: np.ndarray = field(default_factory=lambda: np.zeros((3, 3)))  # about com
@@ -153,13 +204,14 @@ def bake_closed_gripper(ctrl: float | None = None) -> BakedGripper:
         p, R = _in_mount(m, d, d.geom_xpos[g], d.geom_xmat[g])
         if m.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH and m.geom_contype[g] == 0:
             mat = int(m.geom_matid[g])
+            p_file, R_file = _file_pose(m, g, p, R)
             out.visual.append(
                 {
                     "name": names[g],
                     "mesh": f"2f85_{m.mesh(int(m.geom_dataid[g])).name}",
                     "material": materials[mat][0] if mat >= 0 else None,
-                    "pos": p,
-                    "quat": _quat(R),
+                    "pos": p_file,
+                    "quat": _quat(R_file),
                 }
             )
             body = m.body(int(m.geom_bodyid[g])).name
@@ -176,6 +228,7 @@ def bake_closed_gripper(ctrl: float | None = None) -> BakedGripper:
     hull = np.concatenate(hull)
     lo, hi = hull.min(axis=0), hull.max(axis=0)
     out.body_box = {"size": (hi - lo) / 2.0, "pos": (hi + lo) / 2.0}
+    out.tape = _tape_box(out.pads)
     corners = np.array(corners)
     zmax = corners[:, 2].max()
     out.fingertip = corners[corners[:, 2] >= zmax - 1e-9].mean(axis=0)
@@ -262,6 +315,10 @@ def baked_gripper_xml(b: BakedGripper, commit: str | None = None) -> str:
             f'pos="{_vec(v["pos"])}" quat="{_vec(v["quat"])}" '
             'contype="0" conaffinity="0" group="2" mass="0"/>'
         )
+    lines.append(
+        f'      <geom name="{TAPE_GEOM}" type="box" size="{_vec(b.tape["size"])}" '
+        f'pos="{_vec(b.tape["pos"])}" contype="0" conaffinity="0" group="2" mass="0"/>'
+    )
     for p in b.pads:
         lines.append(
             f'      <geom name="{p["name"]}" type="box" size="{_vec(p["size"])}" '
@@ -280,19 +337,6 @@ def baked_gripper_xml(b: BakedGripper, commit: str | None = None) -> str:
     )
     lines += ["    </body>", "  </worldbody>", "</mujoco>", ""]
     return "\n".join(lines)
-
-
-def read_baked_geoms(path: Path = BAKED_ASSET_PATH) -> dict[str, tuple[np.ndarray, np.ndarray]]:
-    """Name -> (pos, quat) of the Menagerie geoms in a baked asset (added geoms left out)."""
-    out = {}
-    for g in ET.parse(path).getroot().iter("geom"):
-        name = g.get("name")
-        if name.startswith(ADDED_PREFIX):
-            continue
-        pos = np.array([float(x) for x in g.get("pos").split()])
-        quat = np.array([float(x) for x in g.get("quat").split()])
-        out[name] = (pos, quat / np.linalg.norm(quat))
-    return out
 
 
 def mesh_assets() -> dict[str, bytes]:

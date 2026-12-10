@@ -1,10 +1,92 @@
 # Twin progress log
 
-Last updated: 10 Dec 2026 (WP 3.1 done: C1-C8 pass, C2 in run 3, all render tests again in run 4 after a mask defect was fixed; staged as one commit, not committed or pushed; **the WP 2.3 gripper bake misplaces the gripper's meshes, O46, your decision**; WP 4.3 is `e2f6f98`, pushed). Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
+Last updated: 10 Dec 2026 (O46 done: the gripper's meshes are fixed and a visual-only tape placeholder added, staged, not committed; WP 3.1 is `9011105`, pushed). Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
 
 ## Done
 
-**WP 3.1 (`docs/thesis/wp31_cameras_spec.md`, 9-10 Dec; replaces WP 3.1 in roadmap §4, now a one-line pointer): cameras, rendered masks and UR5 meshes. Done (10 Dec): C1-C8 pass; R1-R4 reported; 11 deliberate breaks caught, the control not.** C2 failed in run 2 and passed in run 3 after your correction of the marker rule. R2 then showed a defect in the rendered masks that C1-C8 could not see; you had it fixed, and run 4 repeated C1-C5 and C8. R2 also showed that WP 2.3's gripper bake misplaces the gripper's meshes (**O46, open, not touched here**). Every camera number is a labelled placeholder for synthetic tests only; none is used for any result on real data.
+**O46, the gripper's visual meshes (10 Dec; not a roadmap WP; part 1 of a two-part session, your brief). Done: G1-G3 pass; G4 failed in run 5 (C4) and passes in run 6, after your visual-only tape placeholder; 4 deliberate breaks caught, the control not.** The WP 2.3 bake wrote each visual mesh geom's compiled pose into `robotiq_2f85_closed.xml`, and MuJoCo applied the mesh's own frame a second time on loading. The physics is bitwise unchanged throughout.
+
+**Your criteria (fixed before any run):**
+
+| # | Criterion |
+|---|---|
+| G1 | For every visual mesh of the baked gripper, the compiled world positions of its vertices equal those of Menagerie's 2F-85 at rest at the same `ctrl` (both in the mount frame): max error ≤ 1e-6 m |
+| G2 | Physics unchanged: the gripper's collision geoms, mass, COM and inertia bitwise unchanged; WP 2.3's replays of episodes 4, 14, 24 bitwise the same states; WP 3.4's digests unchanged; the twin subset passes |
+| G3 | The mount offset (O34, 6.31 mm) and the pad gap at 229/255 (O35, 6.4 mm) recomputed from the corrected asset, with the geometry each comes from. If either changes: report and stop |
+| G4 | Run 5 of WP 3.1's render tests (C1-C5, C8, the RGB silhouettes) passes unchanged; report the median IoU of `robot` and `robot.gripper` per camera against the masks before the fix; by eye, does the gripper look like the real one? |
+
+**How they are evaluated (fixed before the fix):** G1 and A8 on the compiled `LaptopScene`, in the baked body's frame, against Menagerie's own model simulated to rest. A8 keeps its 0.1 mm and now also checks the rotation (1e-4 rad) and all 18 geoms (14 meshes, 4 pads). A new test rebuilds WP 2.3's first asset and requires A8 to reject it. G2 by sha256 digests recorded from commit `9011105` before any change: the asset's inertia, boxes and sites as text (any platform); the compiled gripper's physics and the three replays (10 arrays each) bitwise (the lab PC's platform only, as WP 3.4's C1). G4's baseline: the masks of WP 3.1's 20 test scenes × 3 cameras, saved before the fix.
+
+**Tests written first, on the unfixed asset:** A8 fails (`base_mount_vis1: 0.4 mm off`), G1 fails (largest vertex error 76.3 mm); the G2 digests and the rejection test pass.
+
+**The fix:** `gripper._file_pose` takes the mesh's own frame (`mesh_pos`, `mesh_quat`) out of the compiled pose before it is written. The regenerated asset differs in its 14 mesh lines only; `base_mount` now sits at exactly 0 with no rotation, `base` at Menagerie's 3.8 mm. `read_baked_geoms`, which only A8's old form used, is gone.
+
+**Results (10 Dec):**
+
+| # | Result | Verdict |
+|---|---|---|
+| G1 | 14 meshes, largest vertex error 5.4e-10 m (criterion 1e-6); A8 on the compiled scene 5.4e-7 mm | **pass** |
+| G2 | the asset's inertia, boxes and sites, the compiled gripper's physics, every body's mass and inertia, and the replays of episodes 4, 14, 24: unchanged bitwise. **Not run, because of the stop:** WP 3.4's digests, the twin subset | pass so far |
+| G3 | mount offset 6.307774 mm and pad gap 6.413447 mm, both unchanged. Both come from the **collision boxes**: the offset is TCP (180 mm) minus the distance from Menagerie's root site to the lowest corner of the pad boxes (173.69 mm); the gap is the distance between the pad boxes. Neither uses a visual mesh. The corrected meshes agree: silicone pads 6.413 mm apart, mounting disk from 6.308 mm beyond the flange | **pass** (no change) |
+| G4 | run 5: C1, C2, C3, C5, C8 and the RGB silhouettes pass; **C4 fails: 17 of 35 (scene, camera) pairs over 2 px, largest 3.258 px** | **FAIL** |
+
+G4's IoU, corrected masks against those before the fix (20 test scenes; median, worst in brackets), as predicted on 10 Dec: `robot` 0.924 (0.884) main, 0.971 (0.952) side, 0.721 (0.073) wrist; `robot.gripper` 0.630 (0.601), 0.723 (0.528), 0.721 (0.073). By eye (main camera, episode 24): **yes, the gripper now looks like a 2F-85**, flush with the wrist, its linkages and fingers in place. **One difference: a visible gap between the fingers; the real ones touch, taped.**
+
+**C4's failure, diagnosed (no rule or code changed):**
+- **The TCP lies in the air between the fingers.** The gripper is baked at 229/255, where the pads are 6.4 mm apart (O35). The TCP is on the midline between them, and the main camera looks straight through the gap. All 17 failures are on `d405_0` (17 of its 20 pairs, median 2.45 px); the nearest robot pixel is always a pad's silicone face, and half the gap projects to 2.3-2.9 px there. The side camera sees the fingers from the side: 0 of 15 fail, largest 0.56 px.
+- **Runs 1-4 passed only because the misplaced meshes covered the gap.**
+- So the render is right, and C4's premise (the TCP is inside the robot) does not hold for fingers baked apart. O35 said to revisit 229/255 if WP 3.3's silhouettes show the gap; the rendered ones do now.
+
+**Stopped (10 Dec), as the rule says. Your decision:** (a) keep 229/255 and correct C4's input (a point on each fingertip instead of the TCP between them; 2 px unchanged), as run 6; (b) bake at 255, where the pads touch: new physics, so WP 2.3's and WP 3.4's results are rerun; (c) accept C4 as failed. Not done until then: the rest of G2, the deliberate breaks, the docs, the commit, and part 2 (videos and viewer).
+
+**Your decision (10 Dec): (d), none of the three. Keep 229/255 and the physics; add a visual-only tape placeholder to the baked gripper.** One geom in group 2, contype = conaffinity = 0, no mass, neutral grey, that fills the gap between the two pads over the pads' extent. It stands for "the real fingers touch", which the real frames show by eye; the real tape's shape is unknown, so it is a labelled placeholder (the scene config, O35). **Run 6** of WP 3.1's render tests then uses C4's original input, the TCP. **This is a model change, not a criterion change;** run 5 stays on record as failed. G1 must hold for the Menagerie meshes, G2 for everything except the one new geom; one more deliberate break: the tape geom given contype 1, which G2 must catch. If C4 still fails, report and stop.
+
+**How the tape is built (fixed before run 6):** a box in the gripper's frame, from the four pad boxes of the bake: along the closing axis it reaches the inner face of every pad (so it overlaps the pads, tilted by 1.6°, by up to 1.1 mm, inside them); across and along the fingers it has the pads' own extent. No number of it is measured.
+
+**Run 6 of WP 3.1's render tests (10 Dec; C4 with its original input, the TCP): all 14 pass.**
+- **C4:** the same 35 pairs, nearest robot pixel 0.103-0.584 px (limit 2), the same values as runs 1-4.
+- C1 max 0.225 / 0.220 / 0.180 px, as before; C2 max 0.248 px, median 0.090 px (run 5: 0.244 px; its markers are placed around the gripper, so they moved); C3, C5, C8 and the silhouettes pass.
+- **IoU change against run 5** (the tape against no tape; 20 test scenes, median, worst in brackets):
+
+  | Part | `d405_0` | `d405_1` | `d435` (wrist) |
+  |---|---|---|---|
+  | `robot` | 0.995 (0.993) | 1.000 (1.000) | 0.948 (0.948) |
+  | `robot.gripper` | 0.979 (0.973) | 0.999 (0.997) | 0.948 (0.948) |
+
+  The tape adds 179 px (median) to the gripper on the main camera, 5 px on the side, 5,277 px on the wrist camera, which looks at it from close up.
+- By eye (main camera, episode 24): the fingers now look closed, as the real ones do. The real tape is yellow and bulkier.
+
+**G2, finished:** WP 3.4's digests unchanged; the twin subset **448 passed** (440 + 8 new); the collision boxes, the gripper's inertia, every body's mass and inertia and the three replays bitwise as before O46. The gripper has one new geom, `gripper_tape` (group 2, contype = conaffinity = 0, mass 0). **G1** still holds for the 14 Menagerie meshes (5.4e-10 m).
+
+**Deliberate breaks (10 Dec; scratch script: the break applied, the asset regenerated, `tests/test_twin_scene.py` run, everything restored and checked by sha256):**
+
+| Break | Caught by |
+|---|---|
+| 1 the mesh frame applied twice again | G1; also A8 |
+| 2 one collision box moved by 1 mm | G2 (the asset's physics, the compiled gripper, the three replays); also A8 and the fingertip test |
+| 3 A8 back to comparing the XML's numbers | the test that WP 2.3's first asset must fail; also A8 |
+| 4 the tape geom given contype 1 | G2 (the compiled gripper, the three replays); also the tape test |
+| control: the mesh poses written as a rotation matrix (`xyaxes`) | **not caught** (35 passed), as it should be |
+
+**Docs (10 Dec):** O46 resolved, O34 and O35 annotated, a table in `open_items_and_deviations.md` §2; `docs/code/` (files, types, testing, layout, deps); book chapters 04 and 06.
+
+**Checks (10 Dec, part 1):**
+```text
+$ python -m pytest tests/test_twin_*.py -q
+448 passed in 103.53s (0:01:43)          (440 before O46 + 8)
+$ python scripts/make_code_deps.py --check
+docs/code/deps.md is up to date
+$ python -m pytest tests/test_docs.py -q
+24 passed in 0.27s
+$ mkdocs build --strict
+INFO    -  Documentation built in 2.55 seconds          (exit 0)
+$ make -C docs/book                                     (TinyTeX; exit 0; 89 pages)
+Overfull \hbox (3.86995pt too wide) in paragraph at lines 6--6   (figures/04_mujoco.tex, as before)
+$ ruff check; ruff format --check                       (the changed files)
+All checks passed!   3 files already formatted
+```
+
+**WP 3.1 (`docs/thesis/wp31_cameras_spec.md`, 9-10 Dec; replaces WP 3.1 in roadmap §4, now a one-line pointer): cameras, rendered masks and UR5 meshes. Done (10 Dec): C1-C8 pass; R1-R4 reported; 11 deliberate breaks caught, the control not.** C2 failed in run 2 and passed in run 3 after your correction of the marker rule. R2 then showed a defect in the rendered masks that C1-C8 could not see; you had it fixed, and run 4 repeated C1-C5 and C8. R2 also showed that WP 2.3's gripper bake misplaces the gripper's meshes (**O46, open, not touched here**). Every camera number is a labelled placeholder for synthetic tests only; none is used for any result on real data. Commit `9011105`, pushed.
 
 **Step 0a, the real first frames (9 Dec, before any test).** Fitting-half laptop episodes 4, 14, 24, frame 0, cameras `d405_0` (main) and `d405_1` (side), from `laptop_data/other/g1_first_frames/laptop/` (local). By eye only; the side camera shows people (episodes 4 and 24: a torso or an arm at the top right; episode 14: a seated person, face visible), so nothing from it leaves the local folders. In both cameras the three frames look alike: the cameras did not move between these episodes (by eye).
 1. **Visible robot links:**
@@ -154,7 +236,7 @@ A test bug in the source check (`ur_macro.xacro` has a comment between `<visual>
 - The real object has a light-blue cap. In the source's DAE files the shoulder, upper arm, forearm, wrist 1 and wrist 2 have a blue part (by material name); the base has none.
 - Still (check): the camera is a placeholder. WP 3.3 decides which links to exclude per camera.
 
-**The gripper's meshes are misplaced (O46; found 10 Dec in R2; WP 2.3, commit `2f78a23`; not changed here).** `bake_closed_gripper` writes each mesh geom's *compiled* pose into `robotiq_2f85_closed.xml`. That pose already contains the mesh's own frame, and MuJoCo applies the frame again when it loads the file.
+**The gripper's meshes are misplaced (O46; found 10 Dec in R2; WP 2.3, commit `2f78a23`; not changed here; fixed later the same day, see the O46 entry).** `bake_closed_gripper` writes each mesh geom's *compiled* pose into `robotiq_2f85_closed.xml`. That pose already contains the mesh's own frame, and MuJoCo applies the frame again when it loads the file.
 - **Size:** the vertices sit 17-43 mm from Menagerie's (median per mesh; at most 76 mm). The mounting disk stands on edge (the stalk of R2).
 - **Physics is not affected:** the gripper's collision geoms are five boxes, and its inertia comes from Menagerie.
 - **A8 cannot see it:** it compares the numbers in the XML with Menagerie's, not the compiled scene.
@@ -1204,9 +1286,13 @@ Nothing.
 
 ## Exact next step
 
+**After O46 (10 Dec):**
+1. You: commit part 1 (staged; message in the chat) and push.
+2. Next: part 2 of the session, the videos and the GUI viewer for the laptop scene.
+
 **After WP 3.1 (10 Dec):**
-1. You: review the staged changes and commit them (message in the chat); push.
-2. You: decide **O46** (the gripper's misplaced meshes). Recommended: fix the bake as a small step of its own before WP 3.2, with A8 comparing the compiled scene; then rerun WP 3.1's render tests.
+1. ~~You: review the staged changes and commit them (message in the chat); push.~~ Done: `9011105`, pushed.
+2. ~~You: decide **O46**.~~ Done: fixed (above).
 3. Next WP (CPU): **WP 3.2**, then **WP 3.3**, as listed below. WP 3.3 must also decide which robot links to exclude per camera (O42).
 
 **After WP 4.3 (8 Dec):**

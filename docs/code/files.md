@@ -129,14 +129,16 @@ is not in the scene: it is the stage before it (`twin.controller`).
 MuJoCo Menagerie's Robotiq 2F-85 (copied unchanged to `src/twin/assets/robotiq_2f85/`, commit in
 the config) baked closed: simulated to rest at the closed position, every geom pose read relative
 to `base_mount`, written as one rigid body (visual meshes, the four pad boxes, a body box, the
-combined inertia, the sites `gripper_mount_face` and `gripper_fingertip`).
+combined inertia, the sites `gripper_mount_face` and `gripper_fingertip`). A mesh's pose is written
+without the mesh's own frame, which MuJoCo adds on loading (O46). `gripper_tape` is a visual-only
+placeholder that fills the gap between the pads, because the real taped fingers touch (O35).
 
 | Name | What it does |
 |---|---|
 | `closed_ctrl()` | the closed position from the config (229/255) |
 | `menagerie_rest_geoms(ctrl)` | every Menagerie geom at rest: name → (pos, quat) in base_mount (A8 reference) |
-| `bake_closed_gripper(ctrl)` → `BakedGripper` | the bake: geoms, pad gap, driver angle, inertia, mount face and fingertip |
-| `baked_gripper_xml(baked)`, `read_baked_geoms(path)` | the generated asset `src/twin/assets/robotiq_2f85_closed.xml`, and its geoms back |
+| `bake_closed_gripper(ctrl)` → `BakedGripper` | the bake: geoms, tape placeholder, pad gap, driver angle, inertia, mount face and fingertip |
+| `baked_gripper_xml(baked)` | the generated asset `src/twin/assets/robotiq_2f85_closed.xml` |
 | `mesh_assets()` | the Menagerie meshes as bytes for `MjModel.from_xml_string(..., assets=)` |
 
 ### `twin.sensitivity`

@@ -16,18 +16,21 @@ import dataclasses
 import hashlib
 import json
 import math
+import platform
 import subprocess
 import sys
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import numpy as np
 import pytest
 
-pytest.importorskip("mujoco")
+mujoco = pytest.importorskip("mujoco")
 
 from twin import gripper as tg  # noqa: E402
 from twin import scene as ts  # noqa: E402
 from twin.robot import fk  # noqa: E402
+from twin.transforms import geodesic_angle  # noqa: E402
 
 REPO = Path(__file__).resolve().parents[1]
 DATASET = REPO / "laptop_data/dataset/close_desktop_lerobot_joint_3cam"
@@ -229,18 +232,194 @@ def test_baked_gripper_asset_is_the_generator_output():
     )
 
 
-def test_a8_baked_poses_equal_menagerie_at_rest():
-    """A8: every baked geom pose equals Menagerie's at rest (closed position) to <= 0.1 mm."""
-    rest = tg.menagerie_rest_geoms(tg.closed_ctrl())
-    baked = tg.read_baked_geoms(tg.BAKED_ASSET_PATH)
-    assert set(baked) <= set(rest) and len(baked) >= 12
+def _gripper_in_mount(m, d, body: str) -> dict:
+    """Name -> (pos, rotation, mesh vertices or None) of the gripper's geoms in frame ``body``.
+
+    From a compiled model in the state ``d``: what MuJoCo draws and collides, not what an XML says.
+    """
+    b = m.body(body).id
+    R0, p0 = d.xmat[b].reshape(3, 3), d.xpos[b]
+    counts, out = {}, {}
+    for g in range(m.ngeom):
+        x = int(m.geom_bodyid[g])
+        while x not in (0, b):
+            x = int(m.body_parentid[x])
+        if x != b:
+            continue
+        p, R = R0.T @ (d.geom_xpos[g] - p0), R0.T @ d.geom_xmat[g].reshape(3, 3)
+        mesh = m.geom_type[g] == mujoco.mjtGeom.mjGEOM_MESH
+        v = p + tg._mesh_vertices(m, int(m.geom_dataid[g])) @ R.T if mesh else None
+        out[tg._geom_name(m, g, counts)] = (p, R, v)
+    return out
+
+
+def _compiled_gripper(cfg) -> dict:
+    """The gripper's geoms as the compiled scene has them, in the baked body's frame."""
+    m = ts.LaptopScene(cfg).model
+    d = mujoco.MjData(m)
+    mujoco.mj_kinematics(m, d)
+    return _gripper_in_mount(m, d, "gripper")
+
+
+def _menagerie_gripper() -> dict:
+    """Menagerie's 2F-85 at rest at the closed position, in its ``base_mount`` frame."""
+    return _gripper_in_mount(*tg._rest(tg.closed_ctrl()), "base_mount")
+
+
+def _check_a8(cfg) -> float:
+    """A8 on the **compiled** scene (O46): every geom pose = Menagerie's at rest; returns the worst.
+
+    The XML's numbers are not enough: MuJoCo adds each mesh's own frame when it loads the file.
+    """
+    ref = _menagerie_gripper()
+    baked = {n: x for n, x in _compiled_gripper(cfg).items() if not n.startswith(tg.ADDED_PREFIX)}
+    assert set(baked) <= set(ref) and len(baked) == 18
     worst = 0.0
-    for name, (pos, quat) in baked.items():
-        p_ref, q_ref = rest[name]
-        worst = max(worst, float(np.linalg.norm(pos - p_ref)))
-        assert abs(abs(float(np.dot(quat, q_ref))) - 1.0) < 1e-8, name
-    print(f"\nA8: largest baked-vs-Menagerie geom offset {worst / MM:.2e} mm")
-    assert worst <= 0.1 * MM
+    for name, (pos, R, _) in baked.items():
+        p_ref, R_ref, _ = ref[name]
+        offset = float(np.linalg.norm(pos - p_ref))
+        worst = max(worst, offset)
+        assert offset <= 0.1 * MM, f"{name}: {offset / MM:.1f} mm off"
+        angle = float(geodesic_angle(R, R_ref))
+        assert angle <= 1e-4, f"{name}: turned by {angle:.1e} rad"
+    return worst
+
+
+def test_a8_baked_poses_equal_menagerie_at_rest(cfg):
+    """A8: every baked geom pose equals Menagerie's at rest (closed position) to <= 0.1 mm."""
+    print(f"\nA8: largest baked-vs-Menagerie geom offset {_check_a8(cfg) / MM:.2e} mm (compiled)")
+
+
+def test_a8_fails_on_the_wp23_asset_with_mesh_frames_applied_twice(cfg, tmp_path, monkeypatch):
+    """O46: A8 must reject WP 2.3's first asset, which wrote compiled mesh poses into the XML."""
+    root = ET.parse(tg.BAKED_ASSET_PATH).getroot()
+    rest = tg.menagerie_rest_geoms(tg.closed_ctrl())
+    for geom in root.iter("geom"):
+        if geom.get("type") == "mesh":
+            pos, quat = rest[geom.get("name")]
+            for other in ("xyaxes", "zaxis", "euler", "axisangle"):  # only one orientation
+                geom.attrib.pop(other, None)
+            geom.set("pos", tg._vec(pos))
+            geom.set("quat", tg._vec(quat))
+    old = tmp_path / "robotiq_2f85_closed.xml"
+    old.write_text(ET.tostring(root, encoding="unicode"), encoding="utf-8")
+    monkeypatch.setattr(tg, "BAKED_ASSET_PATH", old)
+    with pytest.raises(AssertionError, match="mm off|turned by"):
+        _check_a8(cfg)
+
+
+# --- O46: the gripper's visual meshes (10 Dec) -------------------------------------------------
+
+
+def test_o46_g1_visual_meshes_sit_where_menagerie_puts_them(cfg):
+    """G1: every vertex of every visual mesh within 1e-6 m of Menagerie's at rest."""
+    ref = _menagerie_gripper()
+    meshes = {n: v for n, (_, _, v) in _compiled_gripper(cfg).items() if v is not None}
+    assert len(meshes) == 14
+    err = {n: float(np.linalg.norm(v - ref[n][2], axis=1).max()) for n, v in meshes.items()}
+    for n, e in err.items():
+        print(f"\nG1 {n}: {len(meshes[n])} vertices, max error {e:.3e} m", end="")
+    print(f"\nG1: largest vertex error {max(err.values()):.3e} m")
+    assert max(err.values()) <= 1e-6, {n: f"{e / MM:.1f} mm" for n, e in err.items() if e > 1e-6}
+
+
+# Recorded on 10 Dec 2026 from commit 9011105, before the bake was fixed (O46, G2): the gripper's
+# physics must not change. The text digest covers the asset's inertia, boxes and sites; the
+# others are bitwise and so checked only on the platform they were recorded on.
+O46_PLATFORM = ("linux", "x86_64", "4.0.1", "2.4.6")
+O46_ASSET_PHYSICS = "52d2dc9ff8a28b7250aa2c58a07d2ac5f1a163583036d950de1e7c95a1dcfcda"
+O46_GRIPPER = "53ca2df69a9b7cfea0bacb98c352b8f1fd9ba3b81f4f1c504cb82fe73969c39c"
+O46_REPLAYS = {
+    4: "d80e7c2dcf9e90eea859061aa7a54717d904fee22907d09c24465fab5c4f46fb",
+    14: "d8b6dfbdbd11ba3d9f88b6a126322040d652e4e64ceca9772e46fd4e98cc1c34",
+    24: "37fd7259f42a733cd3a053c4a836c80adf0156b5c6cfa62371f959c55055bda5",
+}
+_ON_O46_PLATFORM = (
+    sys.platform,
+    platform.machine(),
+    mujoco.__version__,
+    np.__version__,
+) == O46_PLATFORM
+
+
+def _sha(*arrays) -> str:
+    h = hashlib.sha256()
+    for a in arrays:
+        h.update(np.ascontiguousarray(a).tobytes())
+    return h.hexdigest()
+
+
+def test_o46_g2_the_assets_physics_is_unchanged():
+    """G2: the inertia, the collision boxes and the sites of the asset, as written."""
+    lines = tg.BAKED_ASSET_PATH.read_text(encoding="utf-8").splitlines()
+    physics = [x for x in lines if "<inertial" in x or 'group="3"' in x or "<site" in x]
+    assert len(physics) == 1 + 5 + 2
+    digest = hashlib.sha256("\n".join(physics).encode()).hexdigest()
+    assert digest == O46_ASSET_PHYSICS
+
+
+@pytest.mark.skipif(not _ON_O46_PLATFORM, reason=f"digests recorded on {O46_PLATFORM}")
+def test_o46_g2_the_compiled_grippers_physics_is_bitwise_unchanged(cfg):
+    """G2: collision geoms, mass, COM and inertia of the gripper in the compiled scene."""
+    m = ts.LaptopScene(cfg).model
+    b = m.body("gripper").id
+    geoms = [g for g in range(m.ngeom) if m.geom_bodyid[g] == b and m.geom_contype[g]]
+    assert len(geoms) == 5
+    arrays = [m.body_mass[b], m.body_ipos[b], m.body_iquat[b], m.body_inertia[b]]
+    for g in geoms:
+        arrays += [m.geom_type[g], m.geom_size[g], m.geom_pos[g], m.geom_quat[g]]
+        arrays += [m.geom_friction[g], m.geom_solref[g], m.geom_solimp[g]]
+        arrays += [m.geom_contype[g], m.geom_conaffinity[g], m.geom_priority[g]]
+    assert _sha(*arrays) == O46_GRIPPER
+
+
+def test_o46_tape_placeholder_is_visual_only_and_fills_the_pad_gap(cfg):
+    """The tape placeholder (O35): one drawn box between the pads, with no part in the physics.
+
+    The scene's gripper must have exactly one geom beyond WP 2.3's 14 meshes and 5 boxes.
+    """
+    m = ts.LaptopScene(cfg).model
+    d = mujoco.MjData(m)
+    mujoco.mj_kinematics(m, d)
+    b = m.body("gripper").id
+    assert sum(m.geom_bodyid[g] == b for g in range(m.ngeom)) == 14 + 5 + 1
+    t = m.geom("gripper_tape").id
+    assert m.geom_bodyid[t] == b and m.geom_type[t] == mujoco.mjtGeom.mjGEOM_BOX
+    assert m.geom_contype[t] == 0 and m.geom_conaffinity[t] == 0 and m.geom_group[t] == 2
+    el = ET.parse(tg.BAKED_ASSET_PATH).getroot().find(".//geom[@name='gripper_tape']")
+    assert el.get("mass") == "0"
+    boxes = {}
+    for name in ("gripper_tape", "left_pad1", "left_pad2", "right_pad1", "right_pad2"):
+        g = m.geom(name).id
+        boxes[name] = tg._box_corners(m.geom_pos[g], m.geom_quat[g], m.geom_size[g])
+    tape = boxes.pop("gripper_tape")
+    for name in boxes:  # it touches every pad, so no gap is left
+        fromto = np.zeros(6)
+        assert mujoco.mj_geomDistance(m, d, t, m.geom(name).id, 0.1, fromto) <= 1e-9, name
+    pads = np.concatenate(list(boxes.values()))
+    for axis in (1, 2):  # the pads' own extent across and along the fingers
+        assert tape[:, axis].min() == pytest.approx(pads[:, axis].min(), abs=1e-7)
+        assert tape[:, axis].max() == pytest.approx(pads[:, axis].max(), abs=1e-7)
+    assert np.abs(tape[:, 0]).max() < np.abs(pads[:, 0]).max()  # inside the fingers
+    leaf = cfg.entry("gripper.tape_rgba")
+    assert leaf["source"] == "placeholder" and leaf["item"] == "O35"
+    r, g, bl, alpha = leaf["value"]
+    assert r == g == bl and alpha == 1.0  # neutral grey
+    assert np.allclose(m.geom_rgba[t], leaf["value"])
+
+
+@pytest.mark.skipif(not DATASET.exists(), reason="needs the lab dataset (laptop_data/)")
+@pytest.mark.skipif(not _ON_O46_PLATFORM, reason=f"digests recorded on {O46_PLATFORM}")
+@pytest.mark.parametrize("episode", [4, 14, 24])
+def test_o46_g2_replays_are_bitwise_unchanged(cfg, episode):
+    """G2: WP 2.3's replays of episodes 4, 14 and 24 give bitwise the same states."""
+    from twin import demo_data as dd
+
+    r = ts.replay_measured_joints(cfg, dd.load_demo_data(DATASET), episode).rollout
+    names = ("qpos", "qvel", "tcp", "lid_angle", "base_pose", "contact_finger_lid")
+    names += ("max_penetration", "finger_lid_force", "gripper_geoms", "contact_s")
+    digest = _sha(*(np.asarray(getattr(r, n)) for n in names))
+    assert digest == O46_REPLAYS[episode]
 
 
 def test_a8_lowest_fingertip_is_at_the_tcp_plus_tip_offset(cfg, close):

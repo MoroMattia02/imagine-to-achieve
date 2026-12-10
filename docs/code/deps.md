@@ -122,7 +122,7 @@ flowchart TD
 | `twin.demo_check` | `twin.transforms` | `geodesic_angle`, `rotvec_to_matrix` | at import |
 | `twin.demo_data` | `twin.robot` | `fk` | at import |
 | `twin.demo_data` | `twin.transforms` | `geodesic_angle`, `rotvec_to_matrix` | at import |
-| `twin.gripper` | `mujoco` | the module | lazy, in `_quat`, `_rest`, `bake_closed_gripper` |
+| `twin.gripper` | `mujoco` | the module | lazy, in `_box_corners`, `_file_pose`, `_quat`, `_rest`, `bake_closed_gripper` |
 | `twin.ik` | `twin.robot` | `JOINT_LIMITS`, `TCP_OFFSET`, `UR5_DH`, `dh_transform`, `fk` | at import |
 | `twin.ik` | `twin.transforms` | `geodesic_angle`, `invert_T`, `make_T`, `so3_log` | at import |
 | `twin.init_fit` | `twin.scene` | `SceneState` | at import |
