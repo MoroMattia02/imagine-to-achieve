@@ -280,11 +280,10 @@ Replaced on 9 Dec 2026 by [`wp31_cameras_spec.md`](wp31_cameras_spec.md) (pinhol
   5. Generality: `fit_scene` runs unchanged with each of the four task configs on their synthetic renders (only the `TaskConfig` differs).
   6. Proposition 3: the near-optimal set is never empty, and a frame with loss above $\mathcal L_{\max}$ is flagged and excluded.
 - **Output:** a short table in `progress.md` with the error per view combination. It tells you in advance how much each camera matters.
-### WP 3.3 Camera extrinsics from robot silhouettes (≈ 1-2 days)
- 
-- Fit $T_v$ (6 parameters per camera) by maximising the IoU between rendered robot masks at known joint angles and observed robot masks, over $M$ frames with different poses. Initialise from a coarse grid or a rough guess.
-- **Test:** render the arm from a known camera at 10-20 joint configurations, perturb $T_v$, recover it. Report the error vs the number of frames and vs mask noise.
-- **Note:** real use needs realistic UR5 visual meshes (the capsules are too crude). Find the ROS-Industrial `universal_robot` UR5 meshes and check their licence; download them yourself, since the sandbox cannot. Record this in `progress.md`.
+### WP 3.3 Camera extrinsics from robot silhouettes
+
+Replaced on 10 Dec 2026 by [`wp33_camera_fit_spec.md`](wp33_camera_fit_spec.md) (the main and side cameras' pose and intrinsics from SAM 3's robot masks; Part A synthetic recovery, Part B the real fit).
+
 ### WP 3.4 Physics identifiability and controller model
 
 Replaced on 2 Dec 2026 by [`wp34_62_spec.md`](wp34_62_spec.md) (WP 3.4 + WP 6.2: sensitivity of the twin to ψ, the controller model, its fit on the real demos).

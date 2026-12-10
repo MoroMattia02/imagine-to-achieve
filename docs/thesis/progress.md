@@ -1,10 +1,12 @@
 # Twin progress log
 
-Last updated: 10 Dec 2026 (O46, the gripper's meshes, and the videos and GUI viewer of the laptop scene: both done, two commits prepared; WP 3.1 is `9011105`, pushed). Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
+Last updated: 10 Dec 2026 (**WP 3.3 stopped at Step 0b on both cameras: the frame rules keep no frame; your decision, see "In progress"**. O46 is `4dbf01a`, the videos and the viewer `5f16755`, WP 3.1 `9011105`, all pushed). Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
 
 ## Done
 
 **Videos and a GUI viewer for the laptop scene (10 Dec; not a roadmap WP; part 2 of the O46 session). Report-only tools for the midterm; no result depends on them.** `scripts/twin_make_videos.py` (lab PC, off-screen), `scripts/twin_view.py --scene laptop`, the shared `twin.replay`, and the guide `docs/code/visualise.md`. No new dependency.
+
+**Commit: `5f16755`.** Its message is wrong: it repeats the O46 message ("O46: fix the gripper's visual meshes, add a tape placeholder"). The O46 fix itself is `4dbf01a`. Both are pushed, so the history stays as it is.
 
 **What was built:**
 - **A replay is the scene's full `qpos` per frame** (`twin.replay.SceneReplay`). The videos and the viewer set the same stored states and simulate nothing, so they show the same thing.
@@ -54,6 +56,8 @@ All checks passed!   6 files already formatted
 The book did not change in part 2.
 
 **O46, the gripper's visual meshes (10 Dec; not a roadmap WP; part 1 of a two-part session, your brief). Done: G1-G3 pass; G4 failed in run 5 (C4) and passes in run 6, after your visual-only tape placeholder; 4 deliberate breaks caught, the control not.** The WP 2.3 bake wrote each visual mesh geom's compiled pose into `robotiq_2f85_closed.xml`, and MuJoCo applied the mesh's own frame a second time on loading. The physics is bitwise unchanged throughout.
+
+**Commit: `4dbf01a`.** `5f16755` has the same message but holds part 2, the videos and the viewer (the entry above).
 
 **Your criteria (fixed before any run):**
 
@@ -1226,7 +1230,47 @@ Acceptance (1 mm / 0.1 deg): met by a wide margin; the solver tolerance is 1e-6.
 
 ## In progress
 
-Nothing.
+**WP 3.3 (`docs/thesis/wp33_camera_fit_spec.md`, 10 Dec; replaces WP 3.3 in roadmap §4, now a one-line pointer): the main and side cameras from robot silhouettes. Stopped at Step 0b on both cameras (10 Dec): the spec's frame rules keep 0 frames. No fit module, no tests and no Part A yet; both cameras keep their placeholders. Your decision is below.**
+
+**Step 0a, which links each camera sees (10 Dec, before Step 0b).** Looked at: the 37 WP 4.3 overlays per camera (frame 0), and 5 mid-episode frames per camera: fitting-half episodes 5, 12, 19, 29, 38 at frame ⌊L/2⌋ (153, 149, 146, 144, 130). These 10 frames had no mask yet, so SAM 3 ran on them with the frozen config. By eye, next to link-coloured renders of the same joints at the placeholder cameras. Local only, `laptop_data/other/camera_fit/step0a/` (the side camera shows people). "Reliably" is read as: covered in (nearly) every frame in which the link is in view, at frame 0 and mid-episode.
+
+| Link | `d405_0` (main): frame 0; mid-episode | `d405_1` (side): frame 0; mid-episode |
+|---|---|---|
+| `base`, `shoulder_link`, `upper_arm_link` | covered 37/37; **1/5** | **0/37**; covered 5/5 |
+| `forearm_link` | out of view; covered 5/5 | out of view; covered 5/5 |
+| `wrist_1_link` | out of view; covered 5/5 | out of view; **missed in 3 of 5** (it stands behind the forearm) |
+| `wrist_2_link` | out of view; covered 5/5 | out of view; covered where in view |
+| `wrist_3_link`, `gripper` | covered; covered 5/5 | covered; covered 5/5 |
+
+- **`robot_links` of `d405_0`: `forearm_link`, `wrist_1_link`, `wrist_2_link`, `wrist_3_link`, `gripper`.** Excluded: `base`, `shoulder_link`, `upper_arm_link`.
+- **`robot_links` of `d405_1`: `forearm_link`, `wrist_2_link`, `wrist_3_link`, `gripper`.** Excluded: `base`, `shoulder_link`, `upper_arm_link`, `wrist_1_link`.
+- The shoulder rows are measured: the share of a fixed image box on the static shoulder housing that the mask covers is 0.94-0.97 (main, frame 0), 0.00-0.08 in four and 0.95 in one (main, mid-episode), 0.00 (side, frame 0), 0.89-0.93 (side, mid-episode). Which mesh link each real part is: by eye (check).
+- **Two things the spec does not foresee:**
+  - **The shoulder's coverage flips within an episode, in opposite directions on the two cameras.** Excluding a link takes it out of the rendered mask only. Where SAM 3 does find it, its pixels stay in the observed mask as a fixed error.
+  - **SAM 3 counts the white wrist bracket as robot**, on both cameras, and at frame 0 of the side camera the robot cable too. Neither is in the twin.
+
+**Step 0b, the frames (10 Dec, run once, as the spec says): 0 frames kept on both cameras, against at least 20 (fit) and 10 (held-out). Both cameras stop.** Speed = distance between the TCP at frames f − 2 and f + 2 over 4/30 s; border share = border pixels over the robot mask's boundary pixels; gap = smallest distance between the two masks. SAM 3: the frozen config's robot and laptop prompts, 60 images, 20.7 s, commit `31cb7e62`, the frozen checkpoint. Local: `laptop_data/other/camera_fit/step0b/` (script, masks, `report.json`).
+
+| | Fitting half | Calibration half |
+|---|---|---|
+| Wanted per camera | 120 | 60 |
+| Frames at ≤ 20 mm/s (home rows out), all taken | **19** | **11** |
+| `d405_0`: robot found / gap ≥ 10 px / border ≤ 5 % / **kept** | 19 / 9 / 3 / **0** | 11 / 1 / 4 / **0** |
+| `d405_1`: robot found / gap ≥ 10 px / border ≤ 5 % / **kept** | 19 / 12 / 0 / **0** | 11 / 6 / 0 / **0** |
+| Border share, min / median / max: `d405_0` | 4.2 / 12.6 / 22.9 % | 3.2 / 17.0 / 28.8 % |
+| Border share, min / median / max: `d405_1` | 8.3 / 17.8 / 24.3 % | 7.3 / 18.4 / 25.3 % |
+
+Why, rule by rule:
+1. **Speed.** The arm almost never moves at ≤ 20 mm/s: the median speed per episode is 46-85 mm/s. With fewer than 20 fitting-half frames, both cameras stop before any mask is looked at. Frames available (fit / calibration): 30 mm/s 77 / 68; 40 mm/s 455 / 560; **50 mm/s 1,368 / 1,521**; 60 mm/s 2,279 / 2,510. (A window cut short at the episode's ends gives 31 / 21 at 20 mm/s, but the extra frames look like frame 0, where all 37 masks per camera fail the border rule.)
+2. **Border.** The arm always leaves the image, so the image border always cuts its mask. The renderer cuts the twin's arm at the same border, so the cut by itself costs no IoU.
+3. **Gap.** It passes 10 of 30 frames on `d405_0` and 18 of 30 on `d405_1`: usable, but it shrinks the sample.
+
+**For your decision (nothing changed yet; a new Step 0b would be run 2):**
+- **(a) Speed limit 50 mm/s.** A one-frame offset (33 ms) then moves the TCP by at most 1.7 mm; R4 measures the effect of the offset.
+- **(b) Drop the border rule.**
+- **(c) The main camera's link list: all eight links**, instead of Step 0a's five. The gap rule turns out to select the frames in which the shoulder's coverage is constant: on `d405_0` the mask covers the housing in all 10 frames that pass it (and in all 37 first frames), on `d405_1` in none of the 18. The side list can stay. Few frames, so run 2 must check it again before the fit (check).
+- **(d) A frame with no laptop found is dropped**, instead of counting as apart. Of Step 0a's four main-camera frames that lose the shoulder, the gap rule drops two (the masks touch); in the other two (episodes 5 and 29) SAM 3 finds no laptop although the gripper is at the lid, so the rule as written keeps them.
+- **A risk for B1 on `d405_1`:** the wrist bracket is a visible part of the observed mask and is not in the twin, so 0.85 may be out of reach even for the true camera (by eye, not measured (check)).
 
 ## Open problems
 
@@ -1334,6 +1378,11 @@ Nothing.
 - **The trust subset needs `PYTHONPATH=third_party/rlinf_runtime`:** `test_algorithms_contracts_rewards.py` imports `rlinf.rewards` (O14).
 
 ## Exact next step
+
+**After the WP 3.3 Step 0 commit is pushed (10 Dec):**
+1. You: decide the Step 0b rules of WP 3.3 ("In progress", (a)-(d)) and change the spec. Recommended: all four.
+2. Then Step 0b, run 2, with the new rules, and the rest of WP 3.3 from "Tests first" on.
+3. WP 3.2 (the initialiser) does not depend on that decision for its synthetic part, but its real run needs the fitted cameras.
 
 **After the O46 and video commits are pushed (10 Dec):**
 1. You, for the midterm: copy `outputs/videos/` to your laptop (`docs/code/visualise.md`; episode 4's side-by-side is the best one), and try the viewer there once (the Windows steps are unverified (check)). Move `docs/thesis/midterm_visuals_howto.md` out of the repo.
