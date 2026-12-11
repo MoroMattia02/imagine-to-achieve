@@ -1497,12 +1497,10 @@ All checks passed!   4 files already formatted
 
 ## Exact next step
 
-**After the WP 3.3 commit is pushed (10 Dec):**
-1. You: decide how WP 3.3 goes on. Both cameras are placeholders now; each option is a change after results, so it needs a new spec with its own criteria.
-   - **Main camera (failed B2). Recommended: wait for the lab's intrinsics** (requested 8 Dec, `rs-enumerate-devices -c`) **and fit the pose only.** In Part A that is the better determined fit (0.04 px against 0.10 px). Alternative: a longer search or more frames (80 mm/s) as run 2.
-   - **Side camera (failed Part A).** The frames it needs exist: while the gripper is on the laptop, SAM 3 also finds the forearm and the shoulder. The 10 px rule drops nearly all of them. A new spec could use them.
-2. You: ask the lab again for the intrinsics, with the distortion coefficients (O28, O47).
-3. Next WP (CPU): **WP 3.2**, the initialiser, synthetic part only: its run on real frames needs the fitted cameras. Its spec must fix, before its first run, how `count_mismatch` masks and missing main-camera laptops are treated (O44), with O43's comparison rules.
+**After WP 3.3 (`b7b67c6`), your decisions (11 Dec):**
+1. **Main camera: wait for the lab's intrinsics, then a new pose-only spec.** The command already requested on 8 Dec (`rs-enumerate-devices -c`) also gives the distortion coefficients (O28, O47).
+2. **Side camera: later, in a new spec**, after WP 3.2 can place the laptop: with the frames where the gripper touches the laptop, and the intrinsics.
+3. **WP 3.2, synthetic part: after the midterm.** Its spec must fix, before its first run, how `count_mismatch` masks and missing main-camera laptops are treated (O44), with O43's comparison rules.
 
 **After the O46 and video commits are pushed (10 Dec):**
 1. You, for the midterm: copy `outputs/videos/` to your laptop (`docs/code/visualise.md`; episode 4's side-by-side is the best one), and try the viewer there once (the Windows steps are unverified (check)). Move `docs/thesis/midterm_visuals_howto.md` out of the repo.
