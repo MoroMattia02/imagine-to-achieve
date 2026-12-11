@@ -45,6 +45,7 @@ Data-free roadmap and the current WP: `docs/thesis/data_free_roadmap.md`.
 - Before specifying or testing anything on real data, look at 2-3 real episodes.
 - Pass criteria are fixed before the first run. A failed criterion is reported with its
   numbers, then stop. Never change a criterion or a frozen config after seeing results.
+- Rules that only select which frames, episodes or samples enter a test: Claude may adjust them before any fit or criterion has run on them, if they keep too few items or are clearly unworkable; record the rule, the counts before and after and the reason in `progress.md`, then continue. Still stop for a failed criterion, any change after results have been seen, new downloads or dependencies, and anything the spec marks "stop and ask".
 - Timebox side measurements; when the time is up, report what you have.
 - Any default number taken from data uses the fitting half only (`configs/close_twin_split.json`).
 - Don't estimate what the data cannot give precisely (e.g. no nominal camera field of view):

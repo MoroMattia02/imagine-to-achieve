@@ -88,6 +88,18 @@ flowchart LR
     gi --> rm["render_masks(data, cam, parts, robot_links)<br/>MaskSet, source = render"]
 ```
 
+The fixed cameras are measured by the same comparison turned around (WP 3.3): the robot is known,
+the camera is not.
+
+```mermaid
+flowchart LR
+    fr["candidate_frames, farthest_point_order<br/>slow, spread-out frames"] --> s3["SAM 3 (scripts/sam3_runner.py)<br/>robot and laptop masks"]
+    s3 --> rr["reject_reason, build_sets<br/>fit set, held-out set"]
+    rr --> fc["fit_camera(camera, links, q, masks, init)<br/>Nelder-Mead on 1 - mean IoU"]
+    sr["SilhouetteRenderer(camera, links, q)<br/>ious(params, masks)"] --> fc
+    fc --> cf["CameraFit: params, loss, IoU per frame"]
+```
+
 **(c) The viewer** plays a joint path, from a file or from synthetic chunks run through the twin
 (the call tree above).
 

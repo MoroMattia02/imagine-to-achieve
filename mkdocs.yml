@@ -90,6 +90,7 @@ nav:
   - Videos and the viewer: visualise.md
   - API reference:
       - twin.actions: reference/twin.actions.md
+      - twin.camera_fit: reference/twin.camera_fit.md
       - twin.cameras: reference/twin.cameras.md
       - twin.compare: reference/twin.compare.md
       - twin.conformal: reference/twin.conformal.md

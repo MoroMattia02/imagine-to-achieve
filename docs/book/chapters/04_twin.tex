@@ -354,6 +354,17 @@ MuJoCo can draw, instead of a colour, the number of the geom each pixel shows. G
 
 \textbf{The gripper's outline.} The first bake of WP~2.3 drew the gripper's meshes 17--76\,mm off: MuJoCo moves every mesh into a frame of its own when it loads it, and the bake had already included that frame (O46, fixed). Contact was never affected, since it uses boxes. Baked at the measured position, Menagerie's fingers stay 6.4\,mm apart, while the real taped fingers touch. A grey block that is drawn but takes no part in contact fills the gap; it is a placeholder, since the real tape's shape is unknown (O35).
 
+\textbf{Measuring a camera with the robot (WP~3.3).} No camera was ever calibrated, so its pose, focal length $f$ and image centre $(c_x,c_y)$ have to come from the demonstrations. The robot serves as the calibration target: its joints are recorded, so the twin can draw it from any candidate camera, and SAM~3 marks it in the real frame. The fit searches for the camera that maximises the mean overlap (IoU) of the two masks, over slow frames with different arm poses. It uses Nelder--Mead, a search that needs no derivatives, first on small images and then at full size (\code{src/twin/camera\_fit.py}, \code{docs/thesis/wp33\_camera\_fit\_spec.md}).
+
+A good overlap does not prove a good camera. Several different cameras can give nearly the same mask, for example a longer focal length from further away. So the method is tested first on synthetic masks, where the true camera is known, and a camera that fails there is not fitted at all. The measure that matters is not the pose itself but the shift, in pixels, of points around the laptop.
+
+\emph{Result (10 Dec 2026): neither camera is accepted.}
+\begin{itemize}[leftmargin=*]
+\item \textbf{Side camera:} fails the synthetic test. SAM~3 reliably finds only the gripper and wrist there, a small patch at the image's top edge, and that does not determine the camera.
+\item \textbf{Main camera:} passes the synthetic test, and on real frames it was not fitted to, the overlap is 0.891 (median; at least 0.85 was required). But fits from ten different starting guesses differ by up to 1.6 pixels around the laptop, and at most 1.0 was allowed.
+\end{itemize}
+Both cameras keep their placeholders. With the lab's own focal length and image centre (requested, O28) only the pose would be left to fit. Lens distortion is assumed to be zero (O47).
+
 \textbf{Texture.} To reduce the visual gap, the real first frame is projected onto the twin's objects as texture (proposal Step 3, ``Rendering''): at $t=0$ the render nearly reproduces the real image, later frames show those surfaces moving. This only matters for the V-JEPA comparison; the masks do not depend on it.
 
 %---------------------------------------------------------------------
@@ -553,7 +564,7 @@ Actions $\to$ EEF $\to$ joints (T2) & \done{} synthetic & demo check when the da
 Headless render (T0) & \done & --\\
 Laptop scene, physics (T3) & \done & WP 2.3 (placeholder hinge and lid angle until WP 3.2/3.3); $\theta_{\text{snap}}$ (WP 3.4)\\
 Controller (Step 3, M3) & \done & fitted on the demos (WP 6.2): M1, $d=2$, $K=0.2217$ (\code{servoJ}); E4 needs \code{servoL} (O41)\\
-Cameras, masks (T4) & \done{} placeholder cameras & intrinsics from the lab (requested); extrinsics from WP 3.3, since no calibration exists\\
+Cameras, masks (T4) & \done{} placeholder cameras & WP 3.3's fits were not accepted (10 Dec); intrinsics from the lab (requested), then the pose alone\\
 SAM 3 masks (WP 4.3) & \done & S5 failed on the main camera's laptop (25/37), accepted; the WP 3.2 spec fixes how flagged masks enter (O44)\\
 Initialiser (T5) & \skel & WP 3.2 on synthetic renders, then real frames\\
 Calibration (Step 5) & \planned{} (identifiability done) & WP 3.3 (side camera), then $p(\psi)$ on the demos (Step 5.1)\\

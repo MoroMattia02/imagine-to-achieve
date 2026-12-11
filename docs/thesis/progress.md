@@ -1,6 +1,6 @@
 # Twin progress log
 
-Last updated: 10 Dec 2026 (**WP 3.3 stopped at Step 0b on both cameras: the frame rules keep no frame; your decision, see "In progress"**. O46 is `4dbf01a`, the videos and the viewer `5f16755`, WP 3.1 `9011105`, all pushed). Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
+Last updated: 10 Dec 2026 (**WP 3.3: neither camera is accepted (side fails A1 and A2, main fails B2), the placeholders stay; your decision, see "Exact next step"**. O46 is `4dbf01a`, the videos and the viewer `5f16755`, WP 3.1 `9011105`, all pushed). Branch `twin`. Milestones refer to `docs/thesis/twin_implementation_plan.md`; work packages (WP) to `docs/thesis/data_free_roadmap.md`. Open items and deviations from the plan are collected in `docs/thesis/open_items_and_deviations.md`.
 
 ## Done
 
@@ -1230,7 +1230,7 @@ Acceptance (1 mm / 0.1 deg): met by a wide margin; the solver tolerance is 1e-6.
 
 ## In progress
 
-**WP 3.3 (`docs/thesis/wp33_camera_fit_spec.md`, 10 Dec; replaces WP 3.3 in roadmap §4, now a one-line pointer): the main and side cameras from robot silhouettes. Stopped at Step 0b on both cameras (10 Dec): the spec's frame rules keep 0 frames. No fit module, no tests and no Part A yet; both cameras keep their placeholders. Your decision is below.**
+**WP 3.3 (`docs/thesis/wp33_camera_fit_spec.md`, 10 Dec; replaces WP 3.3 in roadmap §4, now a one-line pointer): the main and side cameras from robot silhouettes. Run to the end (10 Dec), and neither camera is accepted: the side camera fails Part A (A1, A2); the main camera passes Part A, B1 and B3 but fails B2. Both keep their placeholders and the config is unchanged. Your decision: "Exact next step".** Step 0b stopped at first (0 frames kept) and ran again after your decision.
 
 **Step 0a, which links each camera sees (10 Dec, before Step 0b).** Looked at: the 37 WP 4.3 overlays per camera (frame 0), and 5 mid-episode frames per camera: fitting-half episodes 5, 12, 19, 29, 38 at frame ⌊L/2⌋ (153, 149, 146, 144, 130). These 10 frames had no mask yet, so SAM 3 ran on them with the frozen config. By eye, next to link-coloured renders of the same joints at the placeholder cameras. Local only, `laptop_data/other/camera_fit/step0a/` (the side camera shows people). "Reliably" is read as: covered in (nearly) every frame in which the link is in view, at frame 0 and mid-episode.
 
@@ -1271,6 +1271,124 @@ Why, rule by rule:
 - **(c) The main camera's link list: all eight links**, instead of Step 0a's five. The gap rule turns out to select the frames in which the shoulder's coverage is constant: on `d405_0` the mask covers the housing in all 10 frames that pass it (and in all 37 first frames), on `d405_1` in none of the 18. The side list can stay. Few frames, so run 2 must check it again before the fit (check).
 - **(d) A frame with no laptop found is dropped**, instead of counting as apart. Of Step 0a's four main-camera frames that lose the shoulder, the gap rule drops two (the masks touch); in the other two (episodes 5 and 29) SAM 3 finds no laptop although the gripper is at the lid, so the rule as written keeps them.
 - **A risk for B1 on `d405_1`:** the wrist bracket is a visible part of the observed mask and is not in the twin, so 0.85 may be out of reach even for the true camera (by eye, not measured (check)).
+
+**Your decision (10 Dec, before run 2): (a)-(d) approved, as run 2 of Step 0b.** Speed ≤ 50 mm/s; no border rule; all eight links counted on `d405_0`, the side list as in Step 0a; a frame with no laptop found is dropped. The gap rule and the rest of Step 0b stay as in the spec. B1 stays as written: if `d405_1` fails it because of the wrist bracket, that is reported. **Fixed before run 2:** a camera left with fewer than 20 fit or 10 held-out frames gets 80 mm/s instead; if that is still too few, report and stop for that camera. **Standing permission** for rules that only select frames, episodes or samples: in `CLAUDE.md`, method rules.
+
+**Step 0b, run 2 (10 Dec), and one more frame rule.** Local: `laptop_data/other/camera_fit/step0b_run2/`. Candidates at ≤ 50 mm/s: 1,368 (fitting half), 1,521 (calibration half); 120 and 60 picked; SAM 3 on the 360 images with the frozen config.
+
+| | `d405_0`: fit / held-out | `d405_1`: fit / held-out |
+|---|---|---|
+| Frames picked | 120 / 60 | 120 / 60 |
+| Robot found; laptop found | 120, 114 / 60, 52 | 120, 119 / 60, 60 |
+| Kept by run 2's rules (laptop found, gap ≥ 10 px) | 55 / 24 | 48 / 27 |
+| **Kept with the link rule (below)** | **32 / 16** | **46 / 27** |
+| **Final sets (first 40 / 20)** | **32 / 16** | **40 / 20** |
+
+- **The added rule (under the standing permission; before any fit or criterion):** a frame is kept only if its mask agrees with the camera's link list about the shoulder housing: the mask covers ≥ 90 % of a fixed image box on the housing on `d405_0` (counted), ≤ 10 % on `d405_1` (not counted).
+- **Reason:** (c) above was wrong. In 23 of `d405_0`'s 55 fit frames and 8 of its 24 held-out frames the mask misses the housing, although the gap rule keeps the frame; counting the link there would be a fixed error. On `d405_1` the rule drops 2 frames. No frame lies near the limits except 3 + 1.
+- **By eye (contact sheets of the first 40 fit frames):** on `d405_1` the kept frames show only the gripper and wrist at the top edge, with the bracket and the cable in the mask; the forearm is out of view in almost all of them.
+
+**How the criteria are evaluated (fixed 10 Dec, before any fit on these sets; my reading where the spec leaves a detail open):**
+- **Links:** `d405_0` all eight; `d405_1` `forearm_link`, `wrist_2_link`, `wrist_3_link`, `gripper`.
+- **Synthetic masks (Part A):** the true camera's mask of the counted links; with probability 0.1 one counted link that shows in that frame is removed; then the boundary is eroded or dilated (equal chance) by 0, 1 or 2 px (equal chance, Euclidean distance; the image border is not a boundary). Fit and held-out masks alike. Doubled (R1): 0.2 and 0-4 px. Seed 20261210.
+- **Initial guesses:** 10 per camera, seed 20261211: each position axis ± 5 cm, a rotation within ± 5° about a random axis, f ± 10 %, cx and cy ± 20 px, all uniform. A1 has the same poses with the true intrinsics.
+- **The 5 starts of a fit:** the initial guess itself, and 4 guesses drawn around it with the same ranges (pose only in A1), seed 20261212. Nelder-Mead: each start at quarter resolution, the best two then at full resolution; the lowest full-resolution loss wins. The optimiser is developed on other frames and seeds.
+- **Errors:** position = distance between the camera centres; rotation = geodesic angle; workspace reprojection over the 27 points: x from 10 cm behind the base's rear edge to 10 cm in front of its front edge, y ± (half the width + 10 cm), z = 0, 15, 30 cm, in the placeholder laptop's frame (yaw 160.3°).
+- **A1, A2:** every one of the 10 inits. **A3:** on each of A2's 10 fits.
+- **Part B:** the fit starts from the placeholder; B1 and B3 judge that fit. B2 adds 10 fits from perturbed placeholders (the ranges above); "the best one" is the lowest fit-set loss among the 11.
+- **B3, the side of the robot:** `d405_0`: the camera centre lies in front of the laptop's front edge (placeholder pose); `d405_1`: beside the laptop, on the placeholder's side (+y of B), outside the base's width. Both above the table, with the laptop's middle in front of the camera.
+
+**Tests first (10 Dec), shown failing before the module:**
+```text
+$ python -m pytest tests/test_twin_camera_fit.py -q
+E   ImportError: cannot import name 'camera_fit' from 'twin'
+1 error in 0.19s
+```
+Then `src/twin/camera_fit.py` and `scripts/camera_fit_run.py`: 34 passed in 26 s. Before that, one of the first-run failures was real: the coarse stage moved a start that was already at the truth by up to 0.06 px (limit 0.05), so the full-resolution stage now begins at the better of the guess and the coarse result. The optimiser was developed on other frames (rejected ones) and other seeds, then frozen. SciPy 1.17.0 imports in the main environment.
+
+**Part A (10 Dec, run once per camera): `d405_0` passes A1-A3; `d405_1` FAILS A1 and A2 and stops: it keeps its placeholder, and Part B is not run on it.** Worst value over the 10 initial guesses:
+
+| # | Quantity | Limit | `d405_0` (main) | `d405_1` (side) |
+|---|---|---|---|---|
+| A1 | position | 3 mm | 0.13 mm | 2.55 mm |
+| | rotation | 0.1° | 0.012° | **0.132°** |
+| | workspace reprojection, median | 0.5 px | 0.04 px | **0.54 px** |
+| | **verdict** | | **pass** | **FAIL** (1 of 10 inits out) |
+| A2 | workspace reprojection, median | 1.0 px | 0.10 px | **2.10 px** |
+| | workspace reprojection, max | 3.0 px | 0.53 px | **6.87 px** |
+| | f | 1.5 % | 0.15 % | **2.72 %** |
+| | cx; cy | 5 px | 1.81; 0.65 px | **15.4; 37.0 px** |
+| | position | 15 mm | 1.2 mm | **20.3 mm** |
+| | rotation | 0.3° | 0.18° | **3.8°** |
+| | **verdict** | | **pass** | **FAIL** (10 of 10 inits out; every one on rotation) |
+| A3 | held-out IoU change | 0.01 | 0.0000 | 0.0044 |
+| | **verdict** | | **pass** | **pass** |
+
+- **Why the side camera fails: the data, not the optimiser.** 9 of its 10 A2 fits end at a lower loss than the true camera (0.0796-0.0799 against 0.0800), so the noisy masks do not pin the camera down. They are small (the real ones: median 9,236 px, against 46,918 px on `d405_0`) and lie in one place at the top edge, where a turn of the camera and a shift of cx, cy look the same.
+- **R2, time per fit** (6 at a time on the RTX 4070): `d405_0` 235 s (152-291), `d405_1` 275 s (234-385).
+- **What Part A does not show:** the observed masks come from the same renderer as the fit and the noise has no systematic part, so errors like the bracket's are not in it. `d405_0`'s very small errors measure how well the poses determine the camera, not how accurate the real fit is. B2 is closer to that, but a systematic error moves all its fits alike, so it does not show there either.
+
+**Part B on `d405_0` (10 Dec, run once, 11 fits on 32 frames): B1 and B3 pass, B2 FAILS. By the rule the placeholder stays; `configs/twin_cameras.json` is unchanged, and no camera is fitted.**
+
+| # | Result | Verdict |
+|---|---|---|
+| B1 | median IoU 0.891 on the held-out set (≥ 0.85), 0.906 on the fit set, difference 0.015 (≤ 0.03) | **pass** |
+| B2 | workspace reprojection to the best fit, median per fit: 0.36, 0.57, 0.39, 0.52, 0.68, 0.40, 0.73, **1.06**, **1.51**, **1.61** px (≤ 1.0); 1.06 is the fit from the placeholder itself | **FAIL** (3 of 10) |
+| B3 | f 393 px; cx and cy 19 and 46 px from the centre; in front of the laptop, above the table, looking at it | **pass** |
+
+- **What B2's failure looks like.** The 11 fits lie close together: f 389.8-394.4 px, cx 299-306, cy 283-287, positions within 6 mm, rotations within 0.8°. Their losses differ by 0.0001 (0.0983-0.0984), about 5 px of mask per frame. So the masks hardly tell cameras apart that differ by 1-2 px over the laptop. Whether a longer search would bring the fits together is not known (check): that is a change after seeing the result, so it was not tried.
+- **cy is 46 px from the image centre**, inside B3's wide bound but large for a real camera (check). The fit may be using cy to absorb something the twin does not model.
+- **R3, distortion: cannot be judged.** The IoU falls with the centroid's x (correlation −0.59) and y (−0.66), but all 48 centroids lie in one area, 148-201 px from the image centre, so this is as likely the bracket and tape coming into view as distortion (O47).
+- **R4, time offset (O40): no sign of one at the ±2-frame level.** Held-out median IoU with the joints shifted by −2, −1, 0, +1, +2 frames: 0.8905, 0.8915, 0.8911, 0.8874, 0.8845. Flat within 0.001 from −2 to 0, lower after; slow frames give this test little power.
+- **R5, by eye (5 held-out overlays, local):** the base and shoulder match to the pixel. Near the camera the gripper does not: the real tape reaches about 20 px further than the twin's block, SAM 3 fills the holes between the linkages, the bracket is missing in the twin, and in the frame with the gripper closest (episode 21, frame 13, IoU 0.79) the whole gripper is 10-15 px off. For the midterm: `laptop_data/other/camera_fit/midterm/main_ep003_f86_fit_not_accepted.png`, no person visible (by eye). **It shows a fit that failed B2, so say so if you use it.**
+- **R6, fitted against placeholder:** f 393.2 / 600 px; cx 300.9 / 319.5; cy 285.8 / 239.5; position (−0.665, 0.015, 0.452) / (−0.95, 0.11, 0.65) m; 0.36 m and 14° apart.
+
+**R1, `d405_0` only (10 Dec, report only; not run on `d405_1`, which had stopped).** A2 again (10 inits each): median (worst):
+
+| Frames, noise | Reprojection, median | max | f | cx | cy | Position | Rotation |
+|---|---|---|---|---|---|---|---|
+| 5 | 0.31 (0.53) px | 0.95 (2.24) px | 0.42 (1.33) % | 2.1 (4.1) px | 3.4 (11.2) px | 2.2 (9.7) mm | 0.38 (1.02)° |
+| 10 | 1.51 (1.97) px | 7.50 (8.97) px | 3.87 (4.45) % | 22 (28) px | 4.6 (13.3) px | 26 (31) mm | 2.2 (2.8)° |
+| 20 | 0.04 (0.09) px | 0.14 (0.37) px | 0.05 (0.13) % | 0.3 (1.6) px | 0.1 (0.6) px | 0.4 (1.2) mm | 0.05 (0.15)° |
+| 32 (A2 itself) | 0.09 (0.10) px | 0.43 (0.53) px | 0.13 (0.15) % | 1.7 (1.8) px | 0.5 (0.6) px | 1.0 (1.2) mm | 0.16 (0.18)° |
+| 32, **doubled noise** | 1.33 (1.69) px | 4.84 (5.27) px | 0.27 (0.44) % | 4.9 (6.8) px | 6.4 (7.6) px | 6.6 (7.8) mm | 0.82 (0.99)° |
+
+- **`d405_0`'s pass is not robust: with the noise doubled it would fail A2** (reprojection, cx, cy and rotation).
+- **The numbers do not fall steadily with the frames** (10 frames are worse than 5). All ten inits of a row share one draw of the noise, so a row says how well the optimiser agrees with itself on that draw, and little about other draws. The same holds for A1-A3 as the spec defines them.
+
+**Deliberate breaks (10 Dec; in a copy of the repo, `tests/test_twin_camera_fit.py` run for each):**
+
+| Break | Caught by |
+|---|---|
+| 1 excluded links counted in the loss | `test_the_loss_counts_only_the_counted_links`; also 3 renderer tests |
+| 2 cx and cy swapped in the vector | `test_wrong_intrinsics_are_recovered` (A2 in small); also the round trip and 3 fits |
+| 3 calibration-half frames in the fit set | `test_the_sets_keep_the_halves_apart`, also with the check's own line removed (3b) |
+| 4 held-out set equal to the fit set | `test_the_sets_keep_the_halves_apart` |
+| 5 the reprojection with the same camera on both sides | `test_a_one_degree_error_moves_the_workspace`; also the behind-the-camera test |
+| 6 the synthetic noise not applied | `test_noise_changes_the_masks_by_the_expected_amount`; also 2 more |
+| 7 the laptop-separation rule ignored | `test_a_frame_is_kept_only_if_it_is_usable` (both overlap cases) |
+| 8 an optimiser that returns its start | `test_a_wrong_pose_is_recovered_with_known_intrinsics` (A1 in small); also A2 in small |
+| 9 the principal point's sign | the renderer tests at an off-centre camera; also A2 in small |
+| 10 the config's up vector flipped | `test_a_fit_goes_into_the_config_and_comes_back` |
+| control: the union by `\|` instead of by counting | **not caught** (34 passed), as it should be |
+
+**Docs (10 Dec):** `docs/code/` (files, flows, types, testing, layout, deps, a page for `twin.camera_fit`); book chapter 04, "Measuring a camera with the robot"; `open_items_and_deviations.md` (O28, O40, O42, new O47, the WP 3.3 table); `CLAUDE.md` (the standing permission). After the runs, two long lines of `scripts/camera_fit_run.py` were wrapped for the linter.
+
+**Checks (10 Dec):**
+```text
+$ python -m pytest tests/test_twin_*.py -q
+500 passed in 132.02s (0:02:12)          (466 + 34)
+$ python scripts/make_code_deps.py --check
+docs/code/deps.md is up to date
+$ python -m pytest tests/test_docs.py -q
+24 passed in 0.30s
+$ mkdocs build --strict
+INFO    -  Documentation built in 2.74 seconds          (exit 0)
+$ make -C docs/book                                     (TinyTeX; exit 0; 90 pages)
+Overfull \hbox (3.86995pt too wide) in paragraph at lines 6--6   (as before)
+$ ruff check; ruff format --check                       (the new and changed files)
+All checks passed!   4 files already formatted
+```
 
 ## Open problems
 
@@ -1379,10 +1497,12 @@ Why, rule by rule:
 
 ## Exact next step
 
-**After the WP 3.3 Step 0 commit is pushed (10 Dec):**
-1. You: decide the Step 0b rules of WP 3.3 ("In progress", (a)-(d)) and change the spec. Recommended: all four.
-2. Then Step 0b, run 2, with the new rules, and the rest of WP 3.3 from "Tests first" on.
-3. WP 3.2 (the initialiser) does not depend on that decision for its synthetic part, but its real run needs the fitted cameras.
+**After the WP 3.3 commit is pushed (10 Dec):**
+1. You: decide how WP 3.3 goes on. Both cameras are placeholders now; each option is a change after results, so it needs a new spec with its own criteria.
+   - **Main camera (failed B2). Recommended: wait for the lab's intrinsics** (requested 8 Dec, `rs-enumerate-devices -c`) **and fit the pose only.** In Part A that is the better determined fit (0.04 px against 0.10 px). Alternative: a longer search or more frames (80 mm/s) as run 2.
+   - **Side camera (failed Part A).** The frames it needs exist: while the gripper is on the laptop, SAM 3 also finds the forearm and the shoulder. The 10 px rule drops nearly all of them. A new spec could use them.
+2. You: ask the lab again for the intrinsics, with the distortion coefficients (O28, O47).
+3. Next WP (CPU): **WP 3.2**, the initialiser, synthetic part only: its run on real frames needs the fitted cameras. Its spec must fix, before its first run, how `count_mismatch` masks and missing main-camera laptops are treated (O44), with O43's comparison rules.
 
 **After the O46 and video commits are pushed (10 Dec):**
 1. You, for the midterm: copy `outputs/videos/` to your laptop (`docs/code/visualise.md`; episode 4's side-by-side is the best one), and try the viewer there once (the Windows steps are unverified (check)). Move `docs/thesis/midterm_visuals_howto.md` out of the repo.

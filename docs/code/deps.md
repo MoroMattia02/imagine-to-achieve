@@ -16,6 +16,7 @@ of each module that uses it; the standard library is left out.
 flowchart TD
     subgraph twin["src/twin/"]
         twin_actions["actions.py<br/>uses numpy"]
+        twin_camera_fit["camera_fit.py<br/>uses numpy, scipy"]
         twin_cameras["cameras.py<br/>uses numpy"]
         twin_compare["compare.py<br/>uses numpy"]
         twin_conformal["conformal.py<br/>uses numpy"]
@@ -54,6 +55,14 @@ flowchart TD
     twin_actions --> twin_ik
     twin_actions --> twin_repo_import
     twin_actions --> twin_transforms
+    twin_camera_fit -.->|lazy| ext_mujoco
+    twin_camera_fit --> twin_cameras
+    twin_camera_fit -.->|lazy| twin_demo_data
+    twin_camera_fit --> twin_masks
+    twin_camera_fit --> twin_render
+    twin_camera_fit --> twin_robot
+    twin_camera_fit --> twin_scene
+    twin_camera_fit --> twin_transforms
     twin_cameras --> twin_robot
     twin_cameras --> twin_transforms
     twin_compare --> twin_cameras
@@ -117,6 +126,14 @@ flowchart TD
 | `twin.actions` | `twin.ik` | `DEFAULT_IK`, `IKConfig`, `PathIKResult`, `UR5_MAX_JOINT_SPEED`, `track_path` | at import |
 | `twin.actions` | `twin.repo_import` | `load_eef_pose_adapter` | at import |
 | `twin.actions` | `twin.transforms` | `geodesic_angle`, `invert_T`, `make_T`, `rotvec_to_matrix` | at import |
+| `twin.camera_fit` | `mujoco` | the module | lazy, in `SilhouetteRenderer.__init__` |
+| `twin.camera_fit` | `twin.cameras` | `CV_TO_MUJOCO`, `Camera`, `CameraIntrinsics`, `DATASET_IMAGE_SIZE`, `project` | at import |
+| `twin.camera_fit` | `twin.demo_data` | `home_target_mask` | lazy, in `candidate_frames` |
+| `twin.camera_fit` | `twin.masks` | `MaskSet` | at import |
+| `twin.camera_fit` | `twin.render` | `ROBOT_LINKS` | at import |
+| `twin.camera_fit` | `twin.robot` | `fk` | at import |
+| `twin.camera_fit` | `twin.scene` | `LaptopGeometry`, `LaptopScene`, `hinge_xy_from_tcp`, `laptop_base_pose` | at import; lazy in `SilhouetteRenderer.__init__` |
+| `twin.camera_fit` | `twin.transforms` | `geodesic_angle`, `make_T`, `rotvec_to_matrix`, `so3_log` | at import |
 | `twin.cameras` | `twin.robot` | `TCP_OFFSET`, `UR5_DH` | at import |
 | `twin.cameras` | `twin.transforms` | `make_T`, `matrix_to_quat` | at import |
 | `twin.compare` | `twin.cameras` | `PHYSICAL_CAMERAS` | at import |

@@ -17,6 +17,8 @@ the API pages.
 | `ChunkRollout` | `twin.scene` | per frame (64 values each): `states`, `lid_angle`, `contact_finger_lid`, `max_penetration`, `base_pose` (64, 3), `finger_table_contact`, `gripper_commanded_open`, `qpos`, `qvel`, `tcp` (64, 3), `gripper_geoms` (64, 5, 3), `contact_s`, `lid_base_contact`, `max_lid_speed`, `max_base_speed`, `finger_lid_force`, `snap_active` (θ_snap torque acted); per chunk: `wall_time_s`, `first_contact_to_top_edge`, `instability_warnings` |
 | `ScriptedClose`, `DemoReplay` | `twin.scene` | the scripted close (targets, TCP path, top edge, reset state, angle) and a demo replay (frames, measured targets, reset state, rollout, descent start, `z_lowest`) |
 | `BakedGripper` | `twin.gripper` | the 2F-85 at rest: visual meshes, pad boxes, body box, tape placeholder, inertia, mount face, fingertip, pad gap, driver angle |
+| `CameraParams` | `twin.camera_fit` | a fixed pinhole camera: `T_WC` (4, 4), `f` (fx = fy), `cx`, `cy`; methods `K`, `to_camera(name)`, `from_camera` |
+| `CameraFit` | `twin.camera_fit` | `camera`, `params` (`CameraParams`), `loss`, `ious` (per frame), `starts` (`StartResult`: `guess`, `loss_coarse`, `params`, `loss` or None), `known_intrinsics`, `n_evals`, `seconds` |
 | `SceneReplay` | `twin.replay` | a demo in the laptop scene, for videos and the viewer: `qpos` (N, nq), `frames` (N,), `fps`, `episode`, `drive`, `scene_config_sha256`, `camera_config_sha256`, `mujoco_version`; property `seconds` |
 | `ChunkResult` | `twin.session` | `joints` (q_cmd), `rollout`, `renders` (dict per camera), `q_hat` (64, 6) the controller's output (q_cmd without a controller) |
 | `EpisodeJoints` | `twin.controller` | `episode`, `q_cmd` (L, 6), `q_meas` (L, 6): one demo's commanded and measured joints |

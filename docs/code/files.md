@@ -217,6 +217,26 @@ laptop's), `laptop` (= lid ∪ base), `table`, `background`, and `robot.<link>` 
 `geom_ids(data, camera)` is the id image behind it, drawn without multisampling in a GL context
 of its own: multisampling would blend ids where two geoms meet.
 
+### `twin.camera_fit`
+
+`src/twin/camera_fit.py` · implemented (WP 3.3) · [API](reference/twin.camera_fit.md)
+
+Fits a fixed camera's pose, f, cx and cy to SAM 3's robot masks, by rendering the robot at the
+measured joints (spec: `docs/thesis/wp33_camera_fit_spec.md`). Trusted only for a camera that
+passed the synthetic test (Part A) first. Results: `docs/thesis/progress.md`, WP 3.3.
+
+| Name | What it does |
+|---|---|
+| `CameraParams(T_WC, f, cx, cy)`; `to_vector`, `from_vector` | a pinhole camera with fx = fy; the 9 numbers the optimiser changes (the pose relative to a reference) |
+| `ROBOT_LINKS_SEEN` | the links that count per camera (O42); the others are drawn and hide what is behind them |
+| `SilhouetteRenderer(camera, links, q)`: `masks`, `labels`, `ious` | robot masks of N arm poses from any camera, about 0.3 ms each; the same pixels as `twin.render` (tested) |
+| `loss(renderer, params, observed)` | 1 − mean IoU |
+| `fit_camera(camera, links, q, masks, init, known_intrinsics=False, ...)` → `CameraFit` | Nelder-Mead from several starts: quarter resolution, then the best two at full resolution |
+| `perturb(params, rng)`, `noisy_masks(labels, rng)` | Part A's initial guesses and synthetic observed masks |
+| `workspace_grid(geometry)`, `reprojection(a, b, points)`, `pose_errors(a, b)` | how far apart two cameras are, in pixels over the laptop's working volume and as a pose |
+| `tcp_speed`, `candidate_frames`, `farthest_point_order`, `reject_reason`, `build_sets` | Step 0b: which frames are used, and the fit and held-out sets from the two halves of the split |
+| `write_fit(raw, camera, params, source, uncertainty)` | a copy of the camera config with the fitted values |
+
 ### `twin.replay`
 
 `src/twin/replay.py` · implemented (10 Dec; report-only tools) · [API](reference/twin.replay.md)
@@ -545,4 +565,5 @@ it runs in CI or on a CPU. The main suite tests the adapter against a stand-in r
 | `scripts/sam3_runner.py` | WP 4.3, SAM 3 environment only: text-prompted masks of a job's images (every instance above the floor, `.npz` + `result.json`), or `--check-env` (S1); called by `twin.sam3_masks.run_sam3` |
 | `scripts/sam3_masks_run.py` | WP 4.3 on the real first frames (main environment): `env` (S1), `s4` (determinism), `full` (the full run without the dev set; S5, S6, R1, R3, R5), `overlays` (R2, local only), `figure --episode N`, `video` (R4) → `laptop_data/other/sam3_masks/` |
 | `scripts/sam3_video_smoke.py` | WP 4.3 R4, SAM 3 environment only: the video predictor on a folder of frames with one text prompt on frame 0, propagated forward; masks, times, peak memory and an overlay strip |
+| `scripts/camera_fit_run.py` | WP 3.3: `frames` (Step 0b: frames, SAM 3, the sets), `part-a`, `r1` (synthetic), `part-b` (the real fit, B1–B3, R3–R6), each but the first with `--camera` → `laptop_data/other/camera_fit/` (local: the side camera shows people); never writes the config |
 | `scripts/make_book_figures.py` | four figures of the book's FPO chapter, as PDF, into the folder given (CI: `docs/book/figures`) |

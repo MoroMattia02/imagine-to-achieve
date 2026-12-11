@@ -55,10 +55,11 @@ imagine-to-achieve/
 │   ├── twin_replay_demos.py          WP 2.3 R1 replays -> outputs/wp23/replay/
 │   ├── sam3_runner.py                WP 4.3 SAM 3 runner (SAM 3 environment only)
 │   ├── sam3_video_smoke.py           WP 4.3 R4 video smoke test (SAM 3 environment only)
-│   └── sam3_masks_run.py             WP 4.3 S1, S4, full run, overlays -> laptop_data/other/sam3_masks/
+│   ├── sam3_masks_run.py             WP 4.3 S1, S4, full run, overlays -> laptop_data/other/sam3_masks/
+│   └── camera_fit_run.py             WP 3.3 camera fit -> laptop_data/other/camera_fit/
 ├── tests/
 │   ├── conftest.py                   sets MUJOCO_GL=egl on Linux
-│   ├── test_twin_*.py                24 files, 466 tests
+│   ├── test_twin_*.py                25 files, 500 tests
 │   ├── test_trust_weighting.py       37 tests
 │   ├── test_docs.py                  drift tests for these pages and the book skeleton
 │   └── fixtures/                     twin_fk_reference_ur5.json; fake_sam3_runner.py (WP 4.3)

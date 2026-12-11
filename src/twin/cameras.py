@@ -33,6 +33,7 @@ Conventions:
 from __future__ import annotations
 
 import json
+import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass
 from pathlib import Path
@@ -50,6 +51,7 @@ ATTACH_BODY = "wrist_3_link"  # the only body an attached camera may ride on (T_
 CV_TO_MUJOCO = np.diag([1.0, -1.0, -1.0])
 SENSOR_PIXEL_PITCH = 1e-6  # m; MuJoCo needs a sensor size, only its ratio to the resolution matters
 ALLOWED_SOURCES = ("placeholder", "data", "decision")
+FIT_SOURCE = re.compile(r"^WP \d+\.\d+ fit, \d{4}-\d{2}-\d{2}, \d+ frames$")  # a fitted value
 _UNITS = ("px", "m", "1", "")
 
 
@@ -205,7 +207,7 @@ def _check_config(raw: dict) -> None:
             missing = {"value", "unit", "source", "item"} - set(leaf)
             if missing:
                 raise ValueError(f"{name}.{key}: missing {sorted(missing)}")
-            if leaf["source"] not in ALLOWED_SOURCES:
+            if leaf["source"] not in ALLOWED_SOURCES and not FIT_SOURCE.match(leaf["source"]):
                 raise ValueError(f"{name}.{key}: unknown source {leaf['source']!r}")
             if leaf["unit"] not in _UNITS:
                 raise ValueError(f"{name}.{key}: unknown unit {leaf['unit']!r}")
