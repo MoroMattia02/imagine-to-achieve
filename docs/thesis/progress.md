@@ -4,6 +4,11 @@ Last updated: 10 Dec 2026 (**WP 3.3: neither camera is accepted (side fails A1 a
 
 ## Done
 
+**Midterm figures (11 Dec, for the talk on 17 Dec; not a WP).** `scripts/make_midterm_figures.py` writes seven figures (PNG and PDF, 13.33 in wide) and a `README.md` with the numbers to quote into `outputs/midterm/` (gitignored): `controller`, `identifiability`, `sam3_coverage`, `sam3_example`, `camera_fit`, `video_stills`, `renderer`. None was skipped. Nothing was fitted, segmented or simulated again. The script stops when a number differs from this file; all agree.
+- **`controller` uses R4's numbers throughout** (11.8, 1.48, 0.57 mm). The brief expected 1.61 mm for the 6-frame shift, which is WP 6.1's number, on the recorded commands.
+- **`camera_fit` shows the main camera's fit that failed B2**, and says so. Its overlay is the stored one redrawn from the same masks in colour-blind-safe colours; it is the best of the 16 held-out frames (IoU 0.920).
+- **Privacy:** real frames from the main camera only, each checked by eye on 11 Dec: nobody visible.
+
 **Videos and a GUI viewer for the laptop scene (10 Dec; not a roadmap WP; part 2 of the O46 session). Report-only tools for the midterm; no result depends on them.** `scripts/twin_make_videos.py` (lab PC, off-screen), `scripts/twin_view.py --scene laptop`, the shared `twin.replay`, and the guide `docs/code/visualise.md`. No new dependency.
 
 **Commit: `5f16755`.** Its message is wrong: it repeats the O46 message ("O46: fix the gripper's visual meshes, add a tape placeholder"). The O46 fix itself is `4dbf01a`. Both are pushed, so the history stays as it is.
